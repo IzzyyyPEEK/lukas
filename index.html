@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <!-- El "?v=" debe ser igual a APP_VERSION: obliga a cargar los archivos nuevos en cada versión -->
-  <link rel="stylesheet" href="styles.css?v=1.20.0">
+  <link rel="stylesheet" href="styles.css?v=1.21.0">
   <script>
     // Aplica el tema guardado antes de pintar, para evitar un parpadeo
     try { const t = localStorage.getItem('lukas:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
@@ -113,6 +113,13 @@
         </div>
       </div>
 
+      <!-- Accesos: gastos fijos, metas de ahorro y deudas -->
+      <div class="tools">
+        <button type="button" class="tool" data-open-fixed><span class="t-ico">🔁</span><span class="t-name">Fijos al mes</span><b id="toolFixed"></b></button>
+        <button type="button" class="tool" data-open-goals><span class="t-ico">🎯</span><span class="t-name">Metas</span><b id="toolGoals"></b></button>
+        <button type="button" class="tool" data-open-debts><span class="t-ico">🤝</span><span class="t-name">Deudas</span><b id="toolDebts"></b></button>
+      </div>
+
       <!-- Aparece si hay gastos en "Otros gastos" -->
       <div class="organize-promo" id="organizePromo" hidden>
         <div class="ip-ico">🗂️</div>
@@ -163,6 +170,7 @@
       <div class="filters">
         <input type="search" id="search" placeholder="Buscar…" autocomplete="off">
         <select id="filterCat" aria-label="Filtrar por categoría"></select>
+        <select id="filterAcc" aria-label="Filtrar por cuenta" hidden></select>
       </div>
       <div class="chips" id="typeChips">
         <button class="chip active" data-type="todos">Todos</button>
@@ -178,6 +186,11 @@
         <h3>Gastos por categoría (%)</h3>
         <p class="muted small" style="margin:-4px 0 8px">Cuánto de tu gasto del mes se fue a cada categoría.</p>
         <div class="donut-wrap" id="donut"></div>
+      </div>
+      <div class="card" id="accCard" hidden>
+        <h3>Por cuenta</h3>
+        <p class="muted small" style="margin:-4px 0 6px">Gastos e ingresos del mes en cada cuenta.</p>
+        <div id="accBreakdown"></div>
       </div>
       <div class="card">
         <h3>Por semana</h3>
@@ -209,6 +222,15 @@
         <ul class="uc-notes" id="ucNotes" hidden></ul>
         <button class="btn primary block" data-apply-update>Actualizar ahora</button>
         <p class="muted small" style="margin:8px 0 0;text-align:center">Tus datos no se tocan al actualizar.</p>
+      </div>
+
+      <div class="card" id="accountsCard">
+        <div class="row between">
+          <h3 style="margin:0">Mis cuentas</h3>
+          <button type="button" class="btn small" id="addAcc">+ Nueva</button>
+        </div>
+        <p class="muted small" style="margin:6px 0 4px">CuentaRUT, Mercado Pago, tarjeta, efectivo… Al importar eliges la cuenta. Lo que pasas de una a otra no cuenta como gasto.</p>
+        <div id="accList"></div>
       </div>
 
       <div class="card" id="profileCard">
@@ -397,6 +419,13 @@
       <label>Fecha
         <input type="date" id="txnDate" required>
       </label>
+      <label id="txnAccWrap" hidden>Cuenta
+        <select id="txnAccount"></select>
+      </label>
+      <label class="check" id="txnInternalWrap" hidden>
+        <input type="checkbox" id="txnInternal">
+        <span>🔄 Entre mis cuentas (no cuenta como gasto ni ingreso)</span>
+      </label>
       <div class="row between actions">
         <button type="button" class="btn danger" id="txnDelete" hidden>Eliminar</button>
         <span class="spacer"></span>
@@ -446,6 +475,9 @@
         <label>Tipo (C/A, D/C)<select id="mapTipo"></select></label>
       </div>
       <label class="check" id="invertWrap"><input type="checkbox" id="importInvert"><span>Los montos positivos son gastos (tarjeta de crédito)</span></label>
+      <label>¿De qué cuenta es esta cartola?
+        <select id="importAccount"></select>
+      </label>
       <label class="check"><input type="checkbox" id="importIncome" checked><span>Importar también los abonos como ingresos</span></label>
       <div class="preview" id="importPreview"></div>
       <div class="row between actions">
@@ -454,6 +486,72 @@
         <button type="submit" class="btn primary" id="importGo">Importar</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Diálogo: gastos fijos y suscripciones -->
+  <dialog id="fixedDialog">
+    <h3>🔁 Gastos fijos</h3>
+    <p class="small" style="margin:-8px 0 12px;font-weight:700" id="fxTotal"></p>
+    <div id="fxList"></div>
+    <details class="rules-details" id="fxAddWrap">
+      <summary><span>➕ Agregar un gasto fijo a mano</span><span class="chev">▾</span></summary>
+      <div class="fx-form">
+        <label>Nombre<input type="text" id="fxName" placeholder="Ej: Arriendo, Plan celular" autocomplete="off"></label>
+        <div class="row">
+          <label class="grow">Monto<input type="text" inputmode="numeric" id="fxAmount" placeholder="$0" autocomplete="off"></label>
+          <label style="width:96px">Día del mes<input type="text" inputmode="numeric" id="fxDay" placeholder="1–31" autocomplete="off"></label>
+        </div>
+        <label>Categoría<select id="fxCat"></select></label>
+        <label id="fxAccWrap" hidden>Cuenta<select id="fxAcc"></select></label>
+        <label class="check"><input type="checkbox" id="fxAuto"><span>Anotarlo solo cada mes (útil si lo pagas en efectivo)</span></label>
+        <button type="button" class="btn primary block" id="fxSave">Agregar</button>
+      </div>
+    </details>
+    <button type="button" class="btn block" data-close-dialog style="margin-top:12px">Listo</button>
+  </dialog>
+
+  <!-- Diálogo: metas de ahorro -->
+  <dialog id="goalsDialog">
+    <h3>🎯 Metas de ahorro</h3>
+    <div id="glList"></div>
+    <details class="rules-details" id="glAddWrap">
+      <summary><span>➕ Nueva meta</span><span class="chev">▾</span></summary>
+      <div class="fx-form">
+        <div class="row">
+          <label class="emoji-field">Ícono<input type="text" id="glEmoji" maxlength="4" value="🎯"></label>
+          <label class="grow">Nombre<input type="text" id="glName" placeholder="Ej: Vacaciones" autocomplete="off"></label>
+        </div>
+        <label>¿Cuánto quieres juntar?<input type="text" inputmode="numeric" id="glTarget" placeholder="$0" autocomplete="off"></label>
+        <label>¿Para cuándo? (opcional)<input type="date" id="glDeadline"></label>
+        <button type="button" class="btn primary block" id="glSave">Crear meta</button>
+      </div>
+    </details>
+    <button type="button" class="btn block" data-close-dialog style="margin-top:12px">Listo</button>
+  </dialog>
+
+  <!-- Diálogo: deudas -->
+  <dialog id="debtsDialog">
+    <h3>🤝 Deudas</h3>
+    <div class="db-summary" id="dbSummary"></div>
+    <div id="dbList"></div>
+    <details class="rules-details" id="dbPaidWrap" hidden>
+      <summary><span>Pagadas (<span id="dbPaidCount">0</span>)</span><span class="chev">▾</span></summary>
+      <div id="dbPaid"></div>
+    </details>
+    <details class="rules-details" id="dbAddWrap" open>
+      <summary><span>➕ Nueva deuda</span><span class="chev">▾</span></summary>
+      <div class="fx-form">
+        <div class="seg" id="dbDir">
+          <button type="button" data-dir="in" class="active">🫴 Me deben</button>
+          <button type="button" data-dir="out">🫳 Yo debo</button>
+        </div>
+        <label>¿Quién?<input type="text" id="dbPerson" placeholder="Ej: Juan" autocomplete="off"></label>
+        <label>Monto<input type="text" inputmode="numeric" id="dbAmount" placeholder="$0" autocomplete="off"></label>
+        <label>¿De qué? (opcional)<input type="text" id="dbNote" placeholder="Ej: el asado del sábado" autocomplete="off"></label>
+        <button type="button" class="btn primary block" id="dbSave">Guardar deuda</button>
+      </div>
+    </details>
+    <button type="button" class="btn block" data-close-dialog style="margin-top:12px">Listo</button>
   </dialog>
 
   <!-- Diálogo: organizar gastos sin categoría -->
@@ -523,6 +621,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.20.0"></script>
+  <script src="app.js?v=1.21.0"></script>
 </body>
 </html>

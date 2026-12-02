@@ -11,8 +11,15 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.20.0';
+const APP_VERSION = '1.21.0';
 const CHANGELOG = [
+  { v: '1.21.0', date: '2026-12-02', items: [
+    '🏦 Cuentas: separa CuentaRUT, Mercado Pago, tarjeta, efectivo… y elige la cuenta al importar',
+    '🔄 Lo que pasas entre tus cuentas se detecta solo y no cuenta como gasto ni ingreso',
+    '🔁 Gastos fijos y suscripciones: Lukas los detecta, te dice cuándo viene el cobro y puede anotarlos solo',
+    '🎯 Metas de ahorro con barra de avance y cuánto guardar por semana',
+    '🤝 Deudas: quién te debe y a quién le debes, con botón para recordar por WhatsApp',
+  ] },
   { v: '1.20.0', date: '2026-12-02', items: [
     'Nuevo botón "Sugerir a Lukas": envía los comercios que organizaste para que Lukas los reconozca para todos',
     'Solo se envía el nombre del comercio y su categoría; nunca montos, fechas ni nombres de personas',
@@ -292,6 +299,11 @@ function freshState() {
     version: 1, txns: [], cats: structuredClone(DEFAULT_CATS),
     rules: DEFAULT_RULES.map(r => ({ ...r, def: true })), rulesVersion: RULES_VERSION,
     monthlyBudget: 0, imports: [],
+    accounts: [{ id: 'acc_main', name: 'Principal', emoji: '🏦' }],   // cuentas (BancoEstado, Mercado Pago, efectivo…)
+    fixed: [],          // gastos fijos confirmados o agregados a mano
+    fixedIgnored: [],   // gastos detectados que dijiste que no son fijos
+    goals: [],          // metas de ahorro
+    debts: [],          // deudas: me deben / debo
   };
 }
 function load() {
@@ -342,8 +354,12 @@ function categorize(desc, type, extra = '') {
                             : (catsOf('gasto').find(c => c.id === 'otros') || catsOf('gasto')[0])?.id;
 }
 
-/* ---------- Cálculos ---------- */
-const txnsOfMonth = mk => state.txns.filter(t => monthOf(t.date) === mk);
+/* ---------- Cálculos ----------
+   Los movimientos "entre mis cuentas" (t.internal) no son gastos ni ingresos reales:
+   se ven en Movimientos, pero no cuentan en totales, gráficos ni recomendaciones. */
+const countable = t => !t.internal;
+const txnsOfMonthAll = mk => state.txns.filter(t => monthOf(t.date) === mk);
+const txnsOfMonth = mk => state.txns.filter(t => monthOf(t.date) === mk && countable(t));
 function totals(mk) {
   let spent = 0, income = 0;
   for (const t of txnsOfMonth(mk)) t.type === 'gasto' ? spent += t.amount : income += t.amount;
@@ -354,7 +370,7 @@ function spentByCat(mk) {
   for (const t of txnsOfMonth(mk)) if (t.type === 'gasto') m[t.cat] = (m[t.cat] || 0) + t.amount;
   return m;
 }
-const monthHasData = mk => state.txns.some(t => monthOf(t.date) === mk && t.type === 'gasto');
+const monthHasData = mk => state.txns.some(t => monthOf(t.date) === mk && t.type === 'gasto' && countable(t));
 function averageByCat(mk, n = 3) {
   const months = [];
   for (let i = 1; i <= 12 && months.length < n; i++) {
@@ -388,6 +404,24 @@ function computeInsights(mk) {
       { tone: 'good', ico: '🔒', title: 'Tus datos son solo tuyos', text: PRIVACY_TEXT },
     ];
   }
+  // Próximos cobros de gastos fijos (de 3 días atrás a 3 días adelante, sin pago visto)
+  if (isCurrent) {
+    for (const f of state.fixed) {
+      if (fixedPaidThisMonth(f)) continue;
+      const next = fixedNextDate(f), n = daysUntil(next);
+      if (n < -3 || n > 3) continue;
+      out.push({ tone: n <= 1 ? 'warn' : 'tip', ico: '🔁', title: `${f.name}: ${n < 0 ? 'atrasado' : n === 0 ? 'se cobra hoy' : n === 1 ? 'se cobra mañana' : `se cobra en ${n} días`}`,
+        text: `${money(f.amount)}${state.accounts.length > 1 ? ` desde ${accById(f.account || state.accounts[0].id).name}` : ''}. ${n < 0 ? 'Todavía no aparece el pago este mes.' : 'Asegúrate de tener saldo.'}` });
+    }
+    // Deudas a tu favor con más de 2 semanas
+    const old = state.debts.filter(d => !d.paid && d.dir === 'in' && daysUntil(d.date) <= -14);
+    if (old.length) {
+      const sum = old.reduce((a, d) => a + d.amount, 0);
+      out.push({ tone: 'tip', ico: '🤝', title: `Te deben ${money(sum)} hace más de 2 semanas`,
+        text: `${old.slice(0, 3).map(d => d.person).join(', ')}${old.length > 3 ? ' y otros' : ''}. Abre Deudas y toca "Recordar" para mandarles un mensaje.` });
+    }
+  }
+
   if (total === 0) {
     out.push({ tone: 'tip', ico: '📭', title: 'Sin gastos este mes', text: 'Aún no hay gastos registrados en este mes.' });
   }
@@ -505,7 +539,7 @@ function render() {
 function weekStart(s) { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return iso(d); }
 function spentBetween(from, to) {
   let sum = 0;
-  for (const t of state.txns) if (t.type === 'gasto' && t.date >= from && t.date <= to) sum += t.amount;
+  for (const t of state.txns) if (t.type === 'gasto' && countable(t) && t.date >= from && t.date <= to) sum += t.amount;
   return sum;
 }
 const shortDate = s => `${+s.slice(8)} ${MONTHS_SHORT[+s.slice(5, 7) - 1]}`;
@@ -543,7 +577,7 @@ function renderWeekBars() {
 // Detalle de una semana: categorías y lista de gastos
 let openWeek = null;
 function weekDetail(from, to) {
-  const list = state.txns.filter(t => t.type === 'gasto' && t.date >= from && t.date <= to)
+  const list = state.txns.filter(t => t.type === 'gasto' && countable(t) && t.date >= from && t.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.created || 0) - (b.created || 0));
   if (!list.length) return `<div class="wk-detail"><div class="empty" style="padding:14px">Sin gastos esta semana</div></div>`;
   const total = list.reduce((a, t) => a + t.amount, 0);
@@ -582,6 +616,7 @@ const bubble = (c, extra = '') => `<span class="bubble ${extra}" style="--c:${es
 const emptyBox = (emoji, text) => `<div class="empty"><span class="big">${emoji}</span>${text}</div>`;
 
 function renderInicio() {
+  renderTools();
   const { spent, income } = totals(currentMonth);
   const isCurrent = currentMonth === monthOf(todayISO());
   const days = isCurrent ? new Date().getDate() : daysInMonth(currentMonth);
@@ -693,29 +728,39 @@ function renderMovs() {
   const dayChip = dayFilter ? `<div class="day-filter">
       <span>📅 Solo el <b>${new Date(dayFilter + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })}</b></span>
       <button type="button" class="btn small" data-clear-day>Ver mes</button></div>` : '';
-  const list = txnsOfMonth(currentMonth)
+  // Filtro por cuenta (solo si tienes más de una)
+  const accSel = $('#filterAcc');
+  const prevAcc = accSel.value;
+  accSel.hidden = state.accounts.length < 2;
+  accSel.innerHTML = '<option value="">Todas las cuentas</option>' +
+    state.accounts.map(a => `<option value="${esc(a.id)}">${esc(a.emoji)} ${esc(a.name)}</option>`).join('');
+  accSel.value = state.accounts.some(a => a.id === prevAcc) ? prevAcc : '';
+
+  const list = txnsOfMonthAll(currentMonth)
     .filter(t => !dayFilter || t.date === dayFilter)
     .filter(t => filterType === 'todos' || t.type === filterType)
     .filter(t => !sel.value || t.cat === sel.value)
+    .filter(t => !accSel.value || accountOf(t) === accSel.value)
     .filter(t => !q || norm(t.desc).includes(q) || norm(catById(t.cat).name).includes(q))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
 
   if (!list.length) { $('#txnList').innerHTML = dayChip + emptyBox('🔍', dayFilter ? 'No hay movimientos este día' : 'No hay movimientos'); return; }
 
-  const sumG = list.filter(t => t.type === 'gasto').reduce((a, t) => a + t.amount, 0);
-  const sumI = list.filter(t => t.type === 'ingreso').reduce((a, t) => a + t.amount, 0);
+  const sumG = list.filter(t => t.type === 'gasto' && countable(t)).reduce((a, t) => a + t.amount, 0);
+  const sumI = list.filter(t => t.type === 'ingreso' && countable(t)).reduce((a, t) => a + t.amount, 0);
   let html = dayChip + `<div class="month-sum"><div>Gastos<b>${money(sumG)}</b></div><div>Ingresos<b>${money(sumI)}</b></div><div>Movimientos<b>${list.length}</b></div></div>`;
   const groups = new Map();
   for (const t of list) { if (!groups.has(t.date)) groups.set(t.date, []); groups.get(t.date).push(t); }
   for (const [date, ts] of groups) {
     const d = new Date(date + 'T12:00:00');
-    const dayTotal = ts.reduce((a, t) => a + (t.type === 'gasto' ? -t.amount : t.amount), 0);
+    const dayTotal = ts.filter(countable).reduce((a, t) => a + (t.type === 'gasto' ? -t.amount : t.amount), 0);
     html += `<div class="day-head"><span>${d.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'short' })}</span><span>${dayTotal > 0 ? '+' : ''}${money(dayTotal)}</span></div><div class="day-group">`;
     for (const t of ts) {
       const c = catById(t.cat);
-      html += `<button class="txn" data-id="${esc(t.id)}">
-        ${bubble(c)}
-        <span class="info"><div class="desc">${esc(t.desc || c.name)}</div><div class="cat">${esc(c.name)}${t.qty > 1 ? ` · ${t.qty} × ${money(t.unit)}` : ''}${t.src === 'import' ? ' · importado' : ''}</div></span>
+      const acc = state.accounts.length > 1 ? accById(accountOf(t)) : null;
+      html += `<button class="txn ${t.internal ? 'internal' : ''}" data-id="${esc(t.id)}">
+        ${t.internal ? '<span class="bubble" style="--c:#8c8c8c">🔄</span>' : bubble(c)}
+        <span class="info"><div class="desc">${esc(t.desc || c.name)}</div><div class="cat">${t.internal ? 'Entre mis cuentas · no cuenta' : esc(c.name)}${acc ? ` · ${esc(acc.emoji)} ${esc(acc.name)}` : ''}${t.qty > 1 ? ` · ${t.qty} × ${money(t.unit)}` : ''}${t.src === 'fijo' ? ' · fijo' : ''}</div></span>
         <span class="amt ${t.type === 'ingreso' ? 'in' : ''}">${t.type === 'ingreso' ? '+' : '−'}${money(t.amount)}</span>
       </button>`;
     }
@@ -754,6 +799,7 @@ function catDetail(catId) {
   </div>`;
 }
 function renderAnalisis() {
+  renderAccountBreakdown();
   const by = spentByCat(currentMonth);
   const rows = Object.entries(by).sort((a, b) => b[1] - a[1]);
   const total = rows.reduce((a, r) => a + r[1], 0);
@@ -831,6 +877,7 @@ function renderAnalisis() {
 
 /* ---------- Ajustes ---------- */
 function renderAjustes() {
+  renderAccountsCard();
   renderAutoUpdate();
   if (document.activeElement !== $('#profileName')) $('#profileName').value = state.profileName || '';
   renderAbout();
@@ -920,6 +967,12 @@ function openTxn(id) {
   $('#txnLearn').checked = false;
   delete $('#txnLearnKw').dataset.touched;
   $('#txnDelete').hidden = !t;
+  // Cuenta (si tienes más de una) y "Entre mis cuentas"
+  const multi = state.accounts.length > 1;
+  $('#txnAccWrap').hidden = !multi;
+  $('#txnAccount').innerHTML = accountOptions(t ? accountOf(t) : (state.lastManualAccount && state.accounts.some(a => a.id === state.lastManualAccount) ? state.lastManualAccount : state.accounts[0].id), true);
+  $('#txnInternalWrap').hidden = !multi;
+  $('#txnInternal').checked = !!t?.internal;
   fillCatGrid();
   $('#txnDialog').showModal();
   if (!t) setTimeout(() => $('#txnAmount').focus(), 50);
@@ -948,7 +1001,7 @@ const otrosId = () => (catsOf('gasto').find(c => c.id === 'otros') || {}).id;
 function unsortedGroups() {
   const groups = new Map();
   for (const t of state.txns) {
-    if (t.type !== 'gasto' || t.cat !== otrosId()) continue;
+    if (t.type !== 'gasto' || t.cat !== otrosId() || !countable(t)) continue;
     const key = cleanMerchant(t.desc) || norm(t.extra || '') || '(sin descripción)';
     const g = groups.get(key) || { key, label: t.desc || key, n: 0, total: 0 };
     g.n++; g.total += t.amount;
@@ -1090,6 +1143,16 @@ function saveTxn(e) {
     state.txns.push(t);
   }
   if (qty > 1) { t.qty = qty; t.unit = unit; } else { delete t.qty; delete t.unit; }
+  if (state.accounts.length > 1) {
+    t.account = $('#txnAccount').value;
+    if (!editing) state.lastManualAccount = t.account;
+    const wasInternal = !!t.internal, nowInternal = $('#txnInternal').checked;
+    if (wasInternal !== nowInternal) {
+      // Si lo desmarcas, también se desmarca su pareja y no se vuelve a detectar
+      const pair = t.pairId ? state.txns.filter(x => x.pairId === t.pairId) : [t];
+      for (const x of pair) { x.internal = nowInternal; if (!nowInternal) { x.internalOff = true; delete x.pairId; } else delete x.internalOff; }
+    }
+  }
   let msg = editing ? 'Movimiento actualizado' : 'Movimiento guardado';
   if (!$('#learnWrap').hidden && $('#txnLearn').checked) {
     const n = addRule($('#txnLearnKw').value, txnCat, true);
@@ -1500,6 +1563,9 @@ function finishImports() {
   const parts = [`${d.added} movimientos nuevos`];
   if (d.dup) parts.push(`${d.dup} ${d.dup === 1 ? 'repetido omitido' : 'repetidos omitidos'}`);
   if (d.skipped) parts.push(`${d.skipped} ${d.skipped === 1 ? 'cartola omitida' : 'cartolas omitidas'}`);
+  // Movimientos entre tus cuentas (ej. de CuentaRUT a Mercado Pago): se marcan para no contarlos doble
+  const internal = d.added ? detectInternal() : 0;
+  if (internal) { save(); parts.push(`🔄 ${internal} entre tus cuentas (no cuentan)`); }
   toast((d.files > 1 ? `${d.files} cartolas: ` : '') + parts.join(' · '));
   if (d.added) showView('movs'); else render();
 }
@@ -1528,6 +1594,11 @@ async function startImport(file) {   // devuelve true si mostró la ventana de i
     $('#mapMonto').innerHTML = colOptions(header, g.monto);
     $('#mapTipo').innerHTML = colOptions(header, g.tipo);
     $('#importInvert').checked = g.invert;
+    // Cuenta: si la cartola nombra una de tus cuentas (ej. "Mercado Pago"), esa; si no, la última usada
+    const topText = norm(rows.slice(0, 20).flat().join(' '));
+    const guessAcc = state.accounts.find(a => a.name.length > 2 && topText.includes(norm(a.name)))?.id
+      || (state.accounts.some(a => a.id === state.lastImportAccount) ? state.lastImportAccount : state.accounts[0].id);
+    $('#importAccount').innerHTML = accountOptions(guessAcc, true);
     const pos = importTotal - importQueue.length;
     $('#importTitle').textContent = importTotal > 1 ? `Cartola ${pos} de ${importTotal}` : 'Importar cartola';
     $('#importCancel').textContent = importTotal > 1 && importQueue.length ? 'Omitir' : 'Cancelar';
@@ -1647,7 +1718,9 @@ function doImport(e) {
   const fresh = items.filter(i => !keys.has(i.key));
   const importId = 'imp_' + uid();
   const now = Date.now();
-  fresh.forEach((i, n) => state.txns.push({ id: uid() + n, ...i, src: 'import', importId, created: now }));
+  const account = state.accounts.some(a => a.id === $('#importAccount').value) ? $('#importAccount').value : state.accounts[0].id;
+  state.lastImportAccount = account;
+  fresh.forEach((i, n) => state.txns.push({ id: uid() + n, ...i, account, src: 'import', importId, created: now }));
   // Historial: recuerda esta cartola para avisar si se vuelve a subir
   if (fresh.length || !currentImport.prev) {
     const dates = items.map(i => i.date).sort();
@@ -2016,6 +2089,267 @@ function setTheme(t) {
   applyTheme(t);
 }
 
+/* =========================================================
+   1) CUENTAS
+   ========================================================= */
+const accById = id => state.accounts.find(a => a.id === id) || state.accounts[0];
+const accountOf = t => (t.account && state.accounts.some(a => a.id === t.account)) ? t.account : state.accounts[0].id;
+function guessAccountEmoji(name) {
+  const n = norm(name);
+  if (/efectivo|cash|billetera/.test(n)) return '💵';
+  if (/tarjeta|credito|cmr|visa|master/.test(n)) return '💳';
+  if (/mercado ?pago|tenpo|mach|fpay|chek|prex|dale|tapp/.test(n)) return '📱';
+  if (/ahorro|inversion|fintual|deposito/.test(n)) return '🐷';
+  return '🏦';
+}
+function addAccount(name) {
+  name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  if (!name) return null;
+  const a = { id: 'acc_' + uid(), name, emoji: guessAccountEmoji(name) };
+  state.accounts.push(a);
+  return a;
+}
+function accountOptions(selected, withNew) {
+  return state.accounts.map(a => `<option value="${esc(a.id)}" ${a.id === selected ? 'selected' : ''}>${esc(a.emoji)} ${esc(a.name)}</option>`).join('') +
+    (withNew ? '<option value="__new">➕ Nueva cuenta…</option>' : '');
+}
+// Si la lista elige "Nueva cuenta…", pide el nombre y la crea
+function handleNewAccountSelect(sel, fallback) {
+  if (sel.value !== '__new') return;
+  const a = addAccount(prompt('Nombre de la cuenta (ej: Mercado Pago, CuentaRUT, Efectivo):'));
+  if (a) { save(); sel.innerHTML = accountOptions(a.id, true); sel.value = a.id; }
+  else sel.value = fallback || state.accounts[0].id;
+}
+function renderAccountsCard() {
+  $('#accList').innerHTML = state.accounts.map((a, i) => {
+    const n = state.txns.filter(t => accountOf(t) === a.id).length;
+    return `<div class="list-item" data-acc="${esc(a.id)}">
+      <span class="bubble" style="--c:#3b7dd8">${esc(a.emoji)}</span>
+      <div class="grow"><div>${esc(a.name)}</div><div class="sub">${n} ${n === 1 ? 'movimiento' : 'movimientos'}${i === 0 ? ' · principal' : ''}</div></div>
+      <button type="button" class="btn small" data-acc-edit="${esc(a.id)}">Renombrar</button>
+      ${state.accounts.length > 1 ? `<button type="button" class="x-btn" data-acc-del="${esc(a.id)}" aria-label="Eliminar cuenta">✕</button>` : ''}
+    </div>`;
+  }).join('');
+}
+
+// Movimientos entre mis cuentas: sale un monto de una cuenta y entra el mismo en otra en ±3 días
+const TRANSFER_HINT_RE = /transf|traspaso|carga|recarga|deposito|abono|envio|retiro|giro|mercado ?pago|tenpo|mach|cuenta ?rut|banco/;
+function detectInternal() {
+  if (state.accounts.length < 2) return 0;
+  const free = t => countable(t) && !t.internalOff;
+  const outs = state.txns.filter(t => t.type === 'gasto' && free(t));
+  const ins = state.txns.filter(t => t.type === 'ingreso' && free(t));
+  const used = new Set();
+  let n = 0;
+  for (const g of outs) {
+    const hintG = g.cat === 'transfer' || TRANSFER_HINT_RE.test(norm(`${g.desc} ${g.extra || ''}`)) || looksLikePerson(g.desc);
+    const match = ins.find(i => !used.has(i.id) && i.amount === g.amount && accountOf(i) !== accountOf(g)
+      && Math.abs(new Date(i.date) - new Date(g.date)) <= 3 * 86400000
+      && (hintG || TRANSFER_HINT_RE.test(norm(`${i.desc} ${i.extra || ''}`)) || looksLikePerson(i.desc)));
+    if (!match) continue;
+    used.add(match.id);
+    const pair = 'pair_' + uid();
+    g.internal = match.internal = true;
+    g.pairId = match.pairId = pair;
+    n += 2;
+  }
+  return n;
+}
+function renderAccountBreakdown() {
+  const card = $('#accCard');
+  if (state.accounts.length < 2) { card.hidden = true; return; }
+  const rows = state.accounts.map(a => {
+    const ts = txnsOfMonth(currentMonth).filter(t => accountOf(t) === a.id);
+    return { a, g: ts.filter(t => t.type === 'gasto').reduce((s, t) => s + t.amount, 0), i: ts.filter(t => t.type === 'ingreso').reduce((s, t) => s + t.amount, 0) };
+  });
+  const internal = txnsOfMonthAll(currentMonth).filter(t => t.internal && t.type === 'gasto').reduce((s, t) => s + t.amount, 0);
+  const max = Math.max(1, ...rows.map(r => r.g));
+  card.hidden = false;
+  $('#accBreakdown').innerHTML = rows.map(r => `
+    <div class="acc-row">
+      <div class="top"><span>${esc(r.a.emoji)} ${esc(r.a.name)}</span><span>−${money(r.g)} <small class="down">+${money(r.i)}</small></span></div>
+      <div class="track"><div class="fill" style="width:${r.g / max * 100}%"></div></div>
+    </div>`).join('') +
+    (internal ? `<p class="muted small" style="margin:8px 0 0">🔄 ${money(internal)} movidos entre tus cuentas este mes (no cuentan como gasto).</p>` : '');
+}
+
+/* =========================================================
+   2) GASTOS FIJOS Y SUSCRIPCIONES
+   ========================================================= */
+const median = arr => { const s = [...arr].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+function fixedKey(desc) { return cleanMerchant(desc) || norm(desc); }
+// Busca gastos que se repiten cada mes con monto parecido (Spotify, arriendo, plan del celular…)
+function detectFixed() {
+  const groups = new Map();
+  for (const t of state.txns) {
+    if (t.type !== 'gasto' || !countable(t) || t.src === 'fijo') continue;
+    const key = fixedKey(t.desc);
+    if (!key || isGenericKey(key) || looksLikePerson(t.desc)) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  const out = [];
+  for (const [key, ts] of groups) {
+    const byMonth = new Map();
+    for (const t of ts) { const m = monthOf(t.date); byMonth.set(m, (byMonth.get(m) || 0) + t.amount); }
+    const months = [...byMonth.keys()].sort();
+    if (months.length < 2) continue;
+    if (ts.length / months.length > 1.5) continue;                  // se compra muy seguido (ej. viajes): no es fijo
+    const amounts = [...byMonth.values()];
+    const med = median(amounts);
+    const similar = amounts.filter(a => Math.abs(a - med) <= med * 0.2).length / amounts.length;
+    const span = (+months.at(-1).slice(0, 4) * 12 + +months.at(-1).slice(5)) - (+months[0].slice(0, 4) * 12 + +months[0].slice(5)) + 1;
+    const regular = months.length / span >= 0.66;                   // aparece casi todos los meses
+    if (similar < 0.7 || !regular || (months.length === 2 && similar < 1)) continue;
+    const last = ts.reduce((a, b) => a.date > b.date ? a : b);
+    out.push({ key, name: last.desc, amount: Math.round(byMonth.get(months.at(-1))), day: median(ts.map(t => +t.date.slice(8))), cat: last.cat, account: accountOf(last), months: months.length, detected: true });
+  }
+  return out.sort((a, b) => b.amount - a.amount);
+}
+function fixedPaidThisMonth(f, mk = monthOf(todayISO())) {
+  return txnsOfMonth(mk).some(t => t.type === 'gasto' && (f.id && t.fixedId === f.id || (f.key && fixedKey(t.desc) === f.key)));
+}
+function fixedNextDate(f) {
+  const today = todayISO(); const mk = monthOf(today);
+  const dayIn = m => `${m}-${pad(Math.min(f.day, daysInMonth(m)))}`;
+  if (!fixedPaidThisMonth(f) && dayIn(mk) >= today) return dayIn(mk);
+  if (!fixedPaidThisMonth(f) && dayIn(mk) < today) return dayIn(mk);   // atrasado: el día ya pasó y no se ve el pago
+  return dayIn(shiftMonth(mk, 1));
+}
+// Lista completa: confirmados/manuales + detectados que no descartaste
+function allFixed() {
+  const conf = state.fixed;
+  const keys = new Set(conf.map(f => f.key).filter(Boolean));
+  const ignored = new Set(state.fixedIgnored);
+  const detected = detectFixed().filter(d => !keys.has(d.key) && !ignored.has(d.key));
+  return { confirmed: conf, suggested: detected };
+}
+const daysUntil = d => Math.round((new Date(d + 'T12:00:00') - new Date(todayISO() + 'T12:00:00')) / 86400000);
+function whenText(d) {
+  const n = daysUntil(d);
+  if (n < 0) return `atrasado ${-n} ${-n === 1 ? 'día' : 'días'}`;
+  if (n === 0) return 'hoy'; if (n === 1) return 'mañana';
+  return `en ${n} días · ${shortDate(d)}`;
+}
+function renderFixed() {
+  const { confirmed, suggested } = allFixed();
+  const total = confirmed.reduce((a, f) => a + f.amount, 0);
+  $('#fxTotal').textContent = confirmed.length ? `${money(total)} al mes en ${confirmed.length} ${confirmed.length === 1 ? 'gasto fijo' : 'gastos fijos'}` : 'Aún no tienes gastos fijos confirmados';
+  const row = (f, sug) => {
+    const c = catById(f.cat); const paid = fixedPaidThisMonth(f); const next = fixedNextDate(f);
+    return `<div class="fx-item ${sug ? 'sug' : ''}" data-fx="${esc(f.id || f.key)}">
+      <span class="bubble" style="--c:${esc(c.color)}">${esc(c.emoji)}</span>
+      <div class="grow"><b>${esc(f.name)}</b>
+        <span>${money(f.amount)} · día ${f.day}${sug ? ` · visto ${f.months} meses` : ''}${f.autoAdd ? ' · se anota solo' : ''}</span>
+        <span class="${paid ? 'down' : daysUntil(next) <= 3 ? 'up' : ''}">${paid ? '✓ Pagado este mes' : `Próximo: ${whenText(next)}`}</span></div>
+      ${sug ? `<div class="fx-actions"><button type="button" class="btn small primary" data-fx-yes>Es fijo</button><button type="button" class="btn small" data-fx-no>No</button></div>`
+            : `<button type="button" class="x-btn" data-fx-del aria-label="Quitar">✕</button>`}
+    </div>`;
+  };
+  $('#fxList').innerHTML = (confirmed.length ? confirmed.slice().sort((a, b) => fixedNextDate(a).localeCompare(fixedNextDate(b))).map(f => row(f, false)).join('') : '') +
+    (suggested.length ? `<div class="group-label" style="margin-top:14px">Lukas encontró estos pagos que se repiten</div>${suggested.map(f => row(f, true)).join('')}` : '') ||
+    `<div class="empty"><span class="big">🔁</span>Importa un par de meses de cartolas para que Lukas detecte tus gastos fijos, o agrégalos a mano abajo.</div>`;
+  $('#fxCat').innerHTML = catsOf('gasto').map(c => `<option value="${esc(c.id)}">${esc(c.emoji)} ${esc(c.name)}</option>`).join('');
+  $('#fxAcc').innerHTML = accountOptions(state.accounts[0].id);
+  $('#fxAccWrap').hidden = state.accounts.length < 2;
+}
+// Gastos fijos a mano con "anotar solo": se agregan el día que corresponde
+function autoAddFixed() {
+  const today = todayISO(); const mk = monthOf(today); let n = 0;
+  for (const f of state.fixed) {
+    if (!f.autoAdd) continue;
+    const date = `${mk}-${pad(Math.min(f.day, daysInMonth(mk)))}`;
+    if (date > today || (f.created && date < f.created)) continue;
+    if (state.txns.some(t => t.fixedId === f.id && monthOf(t.date) === mk)) continue;
+    state.txns.push({ id: uid(), date, amount: f.amount, type: 'gasto', cat: f.cat, desc: f.name, account: f.account, src: 'fijo', fixedId: f.id, created: Date.now() });
+    n++;
+  }
+  if (n) { save(); toast(`🔁 ${n} ${n === 1 ? 'gasto fijo anotado' : 'gastos fijos anotados'} automáticamente`); }
+}
+function fixedSummary() {
+  const conf = state.fixed;
+  if (!conf.length) { const s = allFixed().suggested.length; return s ? `${s} por revisar` : 'Agregar'; }
+  return money(conf.reduce((a, f) => a + f.amount, 0));
+}
+
+/* =========================================================
+   3) METAS DE AHORRO
+   ========================================================= */
+const goalSaved = g => (g.moves || []).reduce((a, m) => a + m.amount, 0);
+function goalPace(g) {
+  const left = Math.max(0, g.target - goalSaved(g));
+  if (!g.deadline || !left) return '';
+  const days = daysUntil(g.deadline);
+  if (days <= 0) return `La fecha ya pasó · faltan ${money(left)}`;
+  const weeks = Math.max(1, days / 7);
+  return `Guarda ${money(Math.ceil(left / weeks / 100) * 100)} por semana para llegar el ${fmtDate(g.deadline)}`;
+}
+function renderGoals() {
+  $('#glList').innerHTML = state.goals.length ? state.goals.map(g => {
+    const s = goalSaved(g), p = Math.min(100, g.target ? s / g.target * 100 : 0), done = s >= g.target;
+    return `<div class="goal-item ${done ? 'done' : ''}" data-goal="${esc(g.id)}">
+      <div class="gl-head"><span class="gl-emo">${esc(g.emoji || '🎯')}</span>
+        <div class="grow"><b>${esc(g.name)}</b><span>${money(s)} de ${money(g.target)}${done ? ' · ¡Lograda! 🎉' : ''}</span></div>
+        <span class="gl-pct">${Math.floor(p)}%</span></div>
+      <div class="track"><div class="fill" style="width:${p}%"></div></div>
+      ${!done ? `<p class="muted small" style="margin:4px 0 0">${esc(goalPace(g) || `Te faltan ${money(g.target - s)}`)}</p>` : ''}
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="btn small primary grow" data-goal-add>＋ Abonar</button>
+        <button type="button" class="btn small grow" data-goal-sub ${s ? '' : 'disabled'}>− Sacar</button>
+        <button type="button" class="x-btn" data-goal-del aria-label="Eliminar meta">✕</button>
+      </div>
+    </div>`;
+  }).join('') : `<div class="empty"><span class="big">🎯</span>Crea tu primera meta: vacaciones, un celular nuevo, un fondo de emergencia…</div>`;
+}
+function goalsSummary() {
+  if (!state.goals.length) return 'Crear';
+  const t = state.goals.reduce((a, g) => a + g.target, 0), s = state.goals.reduce((a, g) => a + Math.min(goalSaved(g), g.target), 0);
+  return `${state.goals.length} · ${Math.floor(t ? s / t * 100 : 0)}%`;
+}
+
+/* =========================================================
+   7) DEUDAS
+   ========================================================= */
+function renderDebts() {
+  const open = state.debts.filter(d => !d.paid), paid = state.debts.filter(d => d.paid);
+  const owedToMe = open.filter(d => d.dir === 'in').reduce((a, d) => a + d.amount, 0);
+  const iOwe = open.filter(d => d.dir === 'out').reduce((a, d) => a + d.amount, 0);
+  $('#dbSummary').innerHTML = `<div><span>Te deben</span><b class="down">${money(owedToMe)}</b></div><div><span>Debes</span><b class="up">${money(iOwe)}</b></div>`;
+  const row = d => `<div class="debt-item ${d.paid ? 'paid' : ''}" data-debt="${esc(d.id)}">
+      <span class="bubble" style="--c:${d.dir === 'in' ? '#14805c' : '#d1453b'}">${d.dir === 'in' ? '🫴' : '🫳'}</span>
+      <div class="grow"><b>${esc(d.person)} ${d.dir === 'in' ? 'te debe' : '· le debes'}</b>
+        <span>${money(d.amount)}${d.note ? ` · ${esc(d.note)}` : ''} · ${fmtDate(d.date)}${d.paid ? ` · pagada ${fmtDate(d.paid)}` : ''}</span></div>
+      ${d.paid ? `<button type="button" class="x-btn" data-debt-del aria-label="Eliminar">✕</button>` : `
+      <div class="fx-actions">
+        ${d.dir === 'in' ? '<button type="button" class="btn small" data-debt-remind>Recordar</button>' : ''}
+        <button type="button" class="btn small primary" data-debt-paid>Pagada</button>
+      </div>`}
+    </div>`;
+  $('#dbList').innerHTML = open.length ? open.map(row).join('') : `<div class="empty"><span class="big">🤝</span>No tienes deudas pendientes.</div>`;
+  $('#dbPaidWrap').hidden = !paid.length;
+  $('#dbPaidCount').textContent = paid.length;
+  $('#dbPaid').innerHTML = paid.slice().reverse().map(row).join('');
+}
+function debtsSummary() {
+  const open = state.debts.filter(d => !d.paid);
+  if (!open.length) return 'Ninguna';
+  const owed = open.filter(d => d.dir === 'in').reduce((a, d) => a + d.amount, 0);
+  const owe = open.filter(d => d.dir === 'out').reduce((a, d) => a + d.amount, 0);
+  return owed && owe ? `+${money(owed)} −${money(owe)}` : owed ? `+${money(owed)}` : `−${money(owe)}`;
+}
+async function remindDebt(d) {
+  const text = `Hola ${d.person.split(' ')[0]} 🙂 te recuerdo los ${money(d.amount)}${d.note ? ` por ${d.note}` : ''}. ¡Gracias!`;
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); toast('📋 Mensaje copiado: pégalo en WhatsApp'); } catch { prompt('Copia este mensaje:', text); }
+}
+
+/* ---------- Accesos en Inicio (Fijos / Metas / Deudas) ---------- */
+function renderTools() {
+  $('#toolFixed').textContent = fixedSummary();
+  $('#toolGoals').textContent = goalsSummary();
+  $('#toolDebts').textContent = debtsSummary();
+}
+
 /* ---------- Eventos ---------- */
 function bind() {
   $('#monthLabel').addEventListener('click', openMonthPicker);
@@ -2028,6 +2362,122 @@ function bind() {
     openWeek = openWeek === wk.dataset.week ? null : wk.dataset.week;
     renderWeekBars();
   });
+  // ---- Montos con formato $ en los formularios nuevos ----
+  ['#fxAmount', '#glTarget', '#dbAmount'].forEach(id => $(id).addEventListener('input', e => {
+    const n = digits(e.target.value); e.target.value = n ? money(n) : '';
+  }));
+  // ---- Abrir / cerrar ventanas ----
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-open-fixed]')) { renderFixed(); $('#fixedDialog').showModal(); }
+    else if (e.target.closest('[data-open-goals]')) { renderGoals(); $('#goalsDialog').showModal(); }
+    else if (e.target.closest('[data-open-debts]')) { renderDebts(); $('#debtsDialog').showModal(); }
+    const close = e.target.closest('[data-close-dialog]');
+    if (close) { close.closest('dialog').close(); render(); }
+  });
+
+  // ---- 1) Cuentas ----
+  $('#addAcc').addEventListener('click', () => {
+    const a = addAccount(prompt('Nombre de la cuenta (ej: Mercado Pago, CuentaRUT, Tarjeta, Efectivo):'));
+    if (!a) return;
+    save(); render(); toast(`${a.emoji} Cuenta "${a.name}" creada`);
+  });
+  $('#accList').addEventListener('click', e => {
+    const ed = e.target.closest('[data-acc-edit]'), del = e.target.closest('[data-acc-del]');
+    if (ed) {
+      const a = accById(ed.dataset.accEdit);
+      const name = prompt('Nuevo nombre de la cuenta:', a.name);
+      if (name && name.trim()) { a.name = name.trim().slice(0, 24); a.emoji = guessAccountEmoji(a.name); save(); render(); }
+    } else if (del) {
+      const a = accById(del.dataset.accDel), main = state.accounts.find(x => x.id !== a.id);
+      const n = state.txns.filter(t => accountOf(t) === a.id).length;
+      if (!confirm(`¿Eliminar la cuenta "${a.name}"?${n ? ` Sus ${n} movimientos pasarán a "${main.name}".` : ''}`)) return;
+      state.txns.forEach(t => { if (accountOf(t) === a.id) t.account = main.id; });
+      state.accounts = state.accounts.filter(x => x.id !== a.id);
+      // Si queda una sola cuenta, ya no hay movimientos "entre mis cuentas"
+      if (state.accounts.length < 2) state.txns.forEach(t => { delete t.internal; delete t.pairId; });
+      save(); render();
+    }
+  });
+  $('#importAccount').addEventListener('change', e => handleNewAccountSelect(e.target, state.lastImportAccount));
+  $('#txnAccount').addEventListener('change', e => handleNewAccountSelect(e.target));
+
+  // ---- 2) Gastos fijos ----
+  $('#fxList').addEventListener('click', e => {
+    const item = e.target.closest('[data-fx]'); if (!item) return;
+    const id = item.dataset.fx;
+    if (e.target.closest('[data-fx-yes]')) {
+      const d = allFixed().suggested.find(f => f.key === id); if (!d) return;
+      state.fixed.push({ id: 'fx_' + uid(), key: d.key, name: d.name, amount: d.amount, day: d.day, cat: d.cat, account: d.account, created: todayISO() });
+      save(); renderFixed(); toast(`🔁 ${d.name} agregado a tus gastos fijos`);
+    } else if (e.target.closest('[data-fx-no]')) {
+      state.fixedIgnored.push(id); save(); renderFixed();
+    } else if (e.target.closest('[data-fx-del]')) {
+      const f = state.fixed.find(x => x.id === id);
+      if (f && confirm(`¿Quitar "${f.name}" de tus gastos fijos?`)) {
+        state.fixed = state.fixed.filter(x => x.id !== id);
+        if (f.key) state.fixedIgnored.push(f.key);   // para que no vuelva a sugerirse
+        save(); renderFixed();
+      }
+    }
+  });
+  $('#fxSave').addEventListener('click', () => {
+    const name = $('#fxName').value.trim(), amount = digits($('#fxAmount').value), day = Math.min(31, Math.max(1, digits($('#fxDay').value) || 1));
+    if (!name || !amount) { toast('Escribe el nombre y el monto'); return; }
+    state.fixed.push({ id: 'fx_' + uid(), key: fixedKey(name), name, amount, day, cat: $('#fxCat').value,
+      account: state.accounts.length > 1 ? $('#fxAcc').value : state.accounts[0].id, autoAdd: $('#fxAuto').checked, created: todayISO() });
+    ['#fxName', '#fxAmount', '#fxDay'].forEach(id => { $(id).value = ''; }); $('#fxAuto').checked = false;
+    $('#fxAddWrap').open = false;
+    save(); autoAddFixed(); renderFixed(); toast(`🔁 ${name} agregado`);
+  });
+
+  // ---- 3) Metas de ahorro ----
+  $('#glSave').addEventListener('click', () => {
+    const name = $('#glName').value.trim(), target = digits($('#glTarget').value);
+    if (!name || !target) { toast('Escribe el nombre y cuánto quieres juntar'); return; }
+    state.goals.push({ id: 'gl_' + uid(), name, emoji: $('#glEmoji').value.trim() || '🎯', target, deadline: $('#glDeadline').value || null, moves: [], created: todayISO() });
+    ['#glName', '#glTarget', '#glDeadline'].forEach(id => { $(id).value = ''; }); $('#glEmoji').value = '🎯';
+    $('#glAddWrap').open = false;
+    save(); renderGoals(); toast(`🎯 Meta "${name}" creada`);
+  });
+  $('#glList').addEventListener('click', e => {
+    const item = e.target.closest('[data-goal]'); if (!item) return;
+    const g = state.goals.find(x => x.id === item.dataset.goal); if (!g) return;
+    if (e.target.closest('[data-goal-add]') || e.target.closest('[data-goal-sub]')) {
+      const add = !!e.target.closest('[data-goal-add]');
+      const v = digits(prompt(add ? `¿Cuánto abonas a "${g.name}"?` : `¿Cuánto sacas de "${g.name}"?`) || '');
+      if (!v) return;
+      const amount = add ? v : -Math.min(v, goalSaved(g));
+      g.moves.push({ date: todayISO(), amount });
+      save(); renderGoals();
+      if (add && goalSaved(g) >= g.target) toast(`🎉 ¡Lograste tu meta "${g.name}"!`);
+      else toast(add ? `＋${money(v)} a ${g.name}` : `−${money(-amount)} de ${g.name}`);
+    } else if (e.target.closest('[data-goal-del]')) {
+      if (confirm(`¿Eliminar la meta "${g.name}"?`)) { state.goals = state.goals.filter(x => x.id !== g.id); save(); renderGoals(); }
+    }
+  });
+
+  // ---- 7) Deudas ----
+  let debtDir = 'in';
+  $$('#dbDir button').forEach(b => b.addEventListener('click', () => {
+    debtDir = b.dataset.dir; $$('#dbDir button').forEach(x => x.classList.toggle('active', x === b));
+  }));
+  $('#dbSave').addEventListener('click', () => {
+    const person = $('#dbPerson').value.trim(), amount = digits($('#dbAmount').value);
+    if (!person || !amount) { toast('Escribe quién y el monto'); return; }
+    state.debts.push({ id: 'db_' + uid(), dir: debtDir, person, amount, note: $('#dbNote').value.trim(), date: todayISO(), paid: null });
+    ['#dbPerson', '#dbAmount', '#dbNote'].forEach(id => { $(id).value = ''; });
+    save(); renderDebts(); toast(debtDir === 'in' ? `🫴 ${person} te debe ${money(amount)}` : `🫳 Le debes ${money(amount)} a ${person}`);
+  });
+  const debtClick = e => {
+    const item = e.target.closest('[data-debt]'); if (!item) return;
+    const d = state.debts.find(x => x.id === item.dataset.debt); if (!d) return;
+    if (e.target.closest('[data-debt-remind]')) remindDebt(d);
+    else if (e.target.closest('[data-debt-paid]')) { d.paid = todayISO(); save(); renderDebts(); toast('✓ Deuda marcada como pagada'); }
+    else if (e.target.closest('[data-debt-del]')) { state.debts = state.debts.filter(x => x.id !== d.id); save(); renderDebts(); }
+  };
+  $('#dbList').addEventListener('click', debtClick);
+  $('#dbPaid').addEventListener('click', debtClick);
+
   // Sugerir a Lukas
   document.addEventListener('click', e => { if (e.target.closest('[data-open-suggest]')) openSuggest(); });
   $('#sugList').addEventListener('change', updateSuggestCount);
@@ -2288,7 +2738,11 @@ function bind() {
   });
 
   // Cerrar diálogos tocando fuera
-  $$('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+  $$('dialog').forEach(d => d.addEventListener('click', e => {
+    if (e.target !== d) return;
+    d.close();
+    if (['fixedDialog', 'goalsDialog', 'debtsDialog', 'organizeDialog'].includes(d.id)) render();   // refresca los resúmenes de Inicio
+  }));
   // Bloquear el desplazamiento de la página de atrás mientras hay una ventana abierta
   const syncModal = () => document.documentElement.classList.toggle('modal-open', $$('dialog').some(d => d.open));
   const mo = new MutationObserver(syncModal);
@@ -2301,6 +2755,7 @@ function bind() {
 /* ---------- Inicio de la app ---------- */
 state = load();
 bind();
+autoAddFixed();   // gastos fijos marcados "anotar solo" cuyo día ya llegó
 applyTheme(getTheme());
 updateInstallUI();
 // Con las actualizaciones automáticas apagadas no se busca ni se avisa sola: solo con "Buscar actualizaciones"
