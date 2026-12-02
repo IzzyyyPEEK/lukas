@@ -11,8 +11,13 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.18.0';
+const APP_VERSION = '1.18.1';
 const CHANGELOG = [
+  { v: '1.18.1', date: '2026-12-01', items: [
+    'Arreglo: al importar una cartola, un RUT ya no se confunde con un monto',
+    'Se ignoran las columnas de RUT, cuenta y documento, y las filas de saldo y totales',
+    'Aviso si un monto parece demasiado grande, con opción de no importarlo',
+  ] },
   { v: '1.18.0', date: '2026-12-01', items: [
     'Nuevo interruptor "Actualizaciones automáticas" en Ajustes → Acerca de',
     'Si lo apagas, Lukas se queda en tu versión y solo se actualiza cuando tú lo decides',
@@ -1065,12 +1070,24 @@ function parseDate(v) {
   return null;
 }
 
+// RUT chileno: 12.345.678-9, 12345678-K, 9.876.543-2 (con o sin puntos, con guion y dígito verificador)
+function isRut(s) {
+  return /(^|[^\d.,])\d{1,2}\.?\d{3}\.?\d{3}\s*-\s*[\dkK]($|[^\d])/.test(String(s ?? ''));
+}
+
 function parseAmount(v) {
   if (typeof v === 'number') return v;
   let s = String(v ?? '').trim();
   if (!s) return NaN;
   if (/\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}/.test(s)) return NaN;           // es una fecha, no un monto
-  const neg = /^\(.*\)$/.test(s) || /^-|-$|^\$\s*-|^-\s*\$/.test(s);
+  if (isRut(s)) return NaN;                                                // es un RUT, no un monto
+  // Sufijos de signo que usan algunos bancos: "12.345 CR" (abono) / "12.345 DB" (cargo)
+  let sufNeg = false;
+  const suf = s.match(/\s*\b(cr|db|dr)\.?$/i);
+  if (suf) { sufNeg = /db|dr/i.test(suf[1]); s = s.slice(0, -suf[0].length); }
+  // Si tiene letras (aparte de la moneda), no es un monto: "RUT 12.345", "Cuota 3/12", "N° 4521"
+  if (/[a-zñ]/i.test(s.replace(/\b(clp|usd|us|pesos?|dolares?)\b/gi, ''))) return NaN;
+  const neg = sufNeg || /^\(.*\)$/.test(s) || /^-|-$|^\$\s*-|^-\s*\$/.test(s);
   s = s.replace(/[^\d.,]/g, '');
   if (!/\d/.test(s)) return NaN;
   // El separador decimal es el último punto o coma seguido de 1 o 2 dígitos al final:
@@ -1098,7 +1115,9 @@ function guessColumns(header, sample) {
   const nonEmpty = i => sample.map(r => r[i]).filter(v => String(v ?? '').trim() !== '');
   const ratio = (i, fn) => { const v = nonEmpty(i); return v.length ? v.filter(fn).length / v.length : 0; };
   const numeric = i => ratio(i, v => !isNaN(parseAmount(v)) && !parseDate(v)) >= 0.6;
-  const excluded = i => /saldo|cuota|n[°º]|^nro|numero|documento|folio|codigo|sucursal|tasa|interes|^id$/.test(h[i]);
+  // Columnas que nunca son el monto del movimiento (ni la fecha ni la descripción)
+  const excluded = i => /saldo|cuota|n[°º]|^nro|numero|documento|folio|codigo|sucursal|tasa|interes|^id$|\brut\b|\brun\b|r\.u\.t|cuenta|^cta\b/.test(h[i])
+    || ratio(i, v => isRut(v)) >= 0.3;   // o columnas llenas de RUTs
   const used = new Set();
   const pick = (res, ok = () => true) => {
     for (const re of res) {
@@ -1206,6 +1225,7 @@ async function startImport(file) {   // devuelve true si mostró la ventana de i
     if (!rows.length) { toast(`"${file.name}" está vacío`); return false; }
     importRows = rows;
     importHeader = detectHeader(rows);
+    skipBig = true;
     currentImport = { name: file.name, size: file.size, hash, format: importFormat, prev: !!prev };
     const header = importHeader >= 0 ? rows[importHeader] : rows[0].map((_, i) => `Columna ${i + 1}`);
     const g = guessColumns(header, rows.slice(importHeader + 1, importHeader + 41));
@@ -1244,7 +1264,12 @@ function typeFromTipo(val, headerName) {
   return null;
 }
 
+const BIG_AMOUNT = 10000000;   // sobre esto, un monto se considera sospechoso
+let skipBig = true;            // por defecto no se importan montos sospechosos
+let bigSkipped = [];           // montos grandes encontrados en la última revisión
+
 function buildImport() {
+  bigSkipped = [];
   const col = id => +$(id).value;
   const m = { date: col('#mapDate'), desc: col('#mapDesc'), cargo: col('#mapCargo'), abono: col('#mapAbono'), monto: col('#mapMonto'), tipo: col('#mapTipo') };
   const invert = $('#importInvert').checked;
@@ -1257,9 +1282,15 @@ function buildImport() {
     const date = parseDate(r[m.date]);
     if (!date) continue;
     const desc = m.desc >= 0 ? String(r[m.desc] ?? '').replace(/\s+/g, ' ').trim() : '';
+    // Filas que no son movimientos: saldos, totales y datos del titular (RUT, cuenta)
+    const rowText = norm(r.join(' '));
+    if (/saldo (anterior|inicial|final|al |disponible|contable)|^(saldo|total|sub ?total|resumen)\b/.test(norm(desc))
+      || /saldo (anterior|inicial|final)|total (de )?(cargos|abonos|movimientos|compras|pagos)/.test(rowText)
+      || (/\brut\b|r\.u\.t|titular|n[°º]? ?(de )?cuenta/.test(rowText) && !desc)) continue;
     const push = (type, amount) => {
       amount = Math.round(Math.abs(amount));
       if (!amount || (type === 'ingreso' && !withIncome)) return;
+      if (amount >= BIG_AMOUNT) { bigSkipped.push({ date, desc, amount }); if (skipBig) return; }
       const base = `${date}|${type}|${amount}|${norm(desc)}`;
       seen[base] = (seen[base] || 0) + 1;
       out.push({ date, type, amount, desc, cat: categorize(desc, type), key: `${base}|${seen[base]}` });
@@ -1290,7 +1321,13 @@ function updateImportPreview() {
     : dup === items.length ? `<div class="dup-warn">⚠️ <b>Todos los movimientos de esta cartola ya están en Lukas.</b> Parece que ya la importaste antes.</div>`
     : dup ? `<div class="dup-warn">⚠️ <b>${dup} de ${items.length} movimientos ya estaban en Lukas</b> (de esta cartola o de otra). Se omitirán; solo se importarán los ${fresh.length} nuevos.</div>`
     : '';
-  $('#importPreview').innerHTML = items.length ? `${warn}
+  // Montos sospechosamente grandes (por ejemplo, un número de cuenta o documento leído como monto)
+  const big = bigSkipped.length ? bigSkipped : [];
+  const bigWarn = big.length ? `<div class="dup-warn">⚠️ <b>${big.length} ${big.length === 1 ? 'monto parece' : 'montos parecen'} demasiado ${big.length === 1 ? 'grande' : 'grandes'}</b>
+      (${big.slice(0, 2).map(i => `${esc(i.desc.slice(0, 18) || i.date)}: ${money(i.amount)}`).join(' · ')}).
+      Puede ser un RUT o número de cuenta leído por error.
+      <label class="check" style="margin:8px 0 0"><input type="checkbox" id="skipBig" ${skipBig ? 'checked' : ''}><span>No importar montos sobre ${money(BIG_AMOUNT)}</span></label></div>` : '';
+  $('#importPreview').innerHTML = items.length || big.length ? `${warn}${bigWarn}
     <div class="muted small">${items.length} movimientos detectados</div>
     <table><tr><th>Fecha</th><th>Descripción</th><th>Categoría</th><th>Monto</th></tr>
     ${items.slice(0, 8).map(i => `<tr><td>${i.date}</td><td>${esc(i.desc.slice(0, 28))}</td><td>${esc(catById(i.cat).emoji)} ${esc(catById(i.cat).name)}</td>
@@ -1867,6 +1904,7 @@ function bind() {
   // Importar
   $('#importFile').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; startImports(files); });
   ['#mapDate', '#mapDesc', '#mapCargo', '#mapAbono', '#mapMonto', '#mapTipo', '#importInvert', '#importIncome'].forEach(id => $(id).addEventListener('change', updateImportPreview));
+  $('#importPreview').addEventListener('change', e => { if (e.target.id === 'skipBig') { skipBig = e.target.checked; updateImportPreview(); } });
   // Al cerrar la ventana de importar (importando, omitiendo, tocando fuera o con "atrás") sigue con la próxima cartola.
   // Se llama desde varios lugares porque no todos los navegadores avisan igual cuando se cierra.
   const imp = $('#importDialog');

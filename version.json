@@ -1,7 +1,8 @@
 {
-  "version": "1.18.0",
+  "version": "1.18.1",
   "notes": [
-    "Nuevo interruptor \"Actualizaciones automáticas\" en Ajustes → Acerca de",
-    "Si lo apagas, Lukas se queda en tu versión y solo se actualiza cuando tú lo decides"
+    "Arreglo: al importar una cartola, un RUT ya no se confunde con un monto",
+    "Se ignoran las columnas de RUT, cuenta y documento, y las filas de saldo y totales",
+    "Aviso si un monto parece demasiado grande, con opción de no importarlo"
   ]
 }
