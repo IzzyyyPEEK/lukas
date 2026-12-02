@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 /* =========================================================
    Lukas — control personal de gastos (PWA, datos locales)
@@ -11,8 +11,16 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.18.1';
+const APP_VERSION = '1.18.2';
 const CHANGELOG = [
+  { v: '1.18.2', date: '2026-12-02', items: [
+    'Lee correctamente las cartolas en PDF de Mercado Pago',
+    'En PDF de varias páginas ya no se pierden los movimientos de las primeras páginas',
+    'Elige mejor el encabezado de la tabla cuando la cartola trae recuadros de resumen arriba',
+    'Si un movimiento no tiene descripción, usa el tipo (ej. "Transferencia recibida")',
+    'Lee mejor cartolas complejas: datos del titular arriba, descripciones en dos líneas, Excel con títulos y fechas como "15 de noviembre de 2026"',
+    'Arreglo: montos como $28.300 en Excel ya no se confunden con fechas',
+  ] },
   { v: '1.18.1', date: '2026-12-01', items: [
     'Arreglo: al importar una cartola, un RUT ya no se confunde con un monto',
     'Se ignoran las columnas de RUT, cuenta y documento, y las filas de saldo y totales',
@@ -986,19 +994,26 @@ async function readPdfRows(buf) {
     return out;
   });
   // Busca la fila de encabezado y reparte cada texto a la columna más cercana
-  const hi = cells.findIndex(l => l.length >= 3 && l.some(c => HEADER_DATE_RE.test(norm(c.s))));
+  // El encabezado de la tabla (ver headerScore)
+  let hi = -1, hiScore = 0;
+  cells.forEach((l, i) => {
+    const score = headerScore(l.map(c => c.s), cells.slice(i + 1, i + 16).map(x => x.map(c => c.s)));
+    if (score > hiScore) { hiScore = score; hi = i; }
+  });
   if (hi < 0) return cells.map(l => l.map(c => c.s));
   const header = cells[hi];
   const isNum = s => /^[-+$(]?\s*\$?\s*[\d.,]+\s*\)?-?$/.test(s);
   const rows = [header.map(c => c.s)];
-  for (const l of cells.slice(hi + 1)) {
+  // Todas las líneas de todas las páginas (también las que van antes del encabezado elegido);
+  // las que no tienen fecha (encabezados repetidos, saldos, nombres partidos) se descartan después
+  for (const l of cells.filter((_, i) => i !== hi)) {
     const row = new Array(header.length).fill('');
     for (const c of l) {
       let bi = 0, bd = Infinity;
       header.forEach((h, i) => {
-        const d = isNum(c.s)
-          ? Math.min(Math.abs((c.x + c.w) - (h.x + h.w)), Math.abs((c.x + c.w / 2) - (h.x + h.w / 2)))
-          : Math.min(Math.abs(c.x - h.x), Math.abs((c.x + c.w / 2) - (h.x + h.w / 2)));
+        // Distancia al encabezado alineando por la izquierda, por el centro o por la derecha (la que calce mejor)
+        const d = Math.min(Math.abs(c.x - h.x), Math.abs((c.x + c.w) - (h.x + h.w)), Math.abs((c.x + c.w / 2) - (h.x + h.w / 2)))
+          + (isNum(c.s) ? 0 : 0);
         if (d < bd) { bd = d; bi = i; }
       });
       row[bi] = row[bi] ? row[bi] + ' ' + c.s : c.s;
@@ -1043,11 +1058,13 @@ function withYear(mo, d) {
 
 function parseDate(v) {
   if (v instanceof Date && !isNaN(v)) return iso(new Date(v.getTime() + 6 * 3600e3));
-  if (typeof v === 'number' && v > 20000 && v < 80000) {
-    const d = new Date(Math.round((v - 25569) * 86400000));
-    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-  }
+  // Un número suelto nunca es una fecha: las fechas de Excel ya llegan como fecha (cellDates),
+  // y montos como 28.300 o 45.670 se confundían con fechas de Excel.
+  if (typeof v === 'number') return null;
   const s = String(v ?? '').trim();
+  // "15 de noviembre de 2026", "3 de dic. del 2026"
+  const mw = s.match(/^(\d{1,2})\s+de\s+([a-záéíóú]{3,})\.?\s+(?:de\s+|del\s+)?(\d{4})/i);
+  if (mw) { const mi = monthIndex(mw[2]); if (mi >= 0) return `${mw[3]}-${pad(mi + 1)}-${pad(+mw[1])}`; }
   let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
   if (m) {
     let [, d, mo, y] = m.map(Number);
@@ -1098,11 +1115,29 @@ function parseAmount(v) {
   return isNaN(n) ? NaN : (neg ? -n : n);
 }
 
+// ¿Qué tan probable es que esta fila sea el encabezado de la tabla de movimientos? (0 = no lo es)
+// - debe decir "fecha" y tener al menos 3 celdas
+// - no puede tener datos: ni fechas, ni RUT, ni números largos ("RUT: 12.345.678-9  Fecha emisión: 01/12/2026")
+// - suma puntos por cada fila con fecha debajo y por palabras típicas de tabla
+//   (así no gana un recuadro como "Desde / Hasta / Fecha de generación")
+const HEADER_WORDS_RE = /descrip|detalle|glosa|concepto|comercio|cargo|abono|monto|importe|saldo|valor|movimiento|transacci|amount|description/;
+function headerScore(row, below) {
+  const cells = row.map(c => String(c ?? '').trim()).filter(Boolean);
+  if (cells.length < 3) return 0;
+  if (!cells.some(c => HEADER_DATE_RE.test(norm(c)))) return 0;
+  if (cells.some(c => parseDate(c) || isRut(c) || /\d{4,}/.test(c.replace(/[.\s]/g, '')))) return 0;
+  const dates = below.filter(r => r.some(c => parseDate(c))).length;
+  if (!dates) return 0;
+  return dates + 3 * cells.filter(c => HEADER_WORDS_RE.test(norm(c))).length;
+}
+
 function detectHeader(rows) {
-  for (let i = 0; i < Math.min(rows.length, 60); i++) {
-    const cells = rows[i].map(norm);
-    if (cells.some(c => HEADER_DATE_RE.test(c)) && cells.filter(Boolean).length >= 3) return i;
+  let best = -1, bestScore = 0;
+  for (let i = 0; i < Math.min(rows.length, 80); i++) {
+    const score = headerScore(rows[i], rows.slice(i + 1, i + 16));
+    if (score > bestScore) { bestScore = score; best = i; }
   }
+  if (best >= 0) return best;
   // Sin encabezado: primera fila con una fecha válida
   for (let i = 0; i < Math.min(rows.length, 60); i++) if (rows[i].some(c => parseDate(c))) return i - 1;
   return 0;
@@ -1114,10 +1149,15 @@ function guessColumns(header, sample) {
   const n = h.length;
   const nonEmpty = i => sample.map(r => r[i]).filter(v => String(v ?? '').trim() !== '');
   const ratio = (i, fn) => { const v = nonEmpty(i); return v.length ? v.filter(fn).length / v.length : 0; };
-  const numeric = i => ratio(i, v => !isNaN(parseAmount(v)) && !parseDate(v)) >= 0.6;
+  // ¿Columna de números? (los RUT sueltos no cuentan ni a favor ni en contra)
+  const numeric = i => {
+    const v = nonEmpty(i).filter(x => !isRut(x));
+    return v.length > 0 && v.filter(x => !isNaN(parseAmount(x)) && !parseDate(x)).length / v.length >= 0.6;
+  };
   // Columnas que nunca son el monto del movimiento (ni la fecha ni la descripción)
   const excluded = i => /saldo|cuota|n[°º]|^nro|numero|documento|folio|codigo|sucursal|tasa|interes|^id$|\brut\b|\brun\b|r\.u\.t|cuenta|^cta\b/.test(h[i])
-    || ratio(i, v => isRut(v)) >= 0.3;   // o columnas llenas de RUTs
+    // o columnas llenas de RUTs (salvo que el encabezado diga que son montos)
+    || (ratio(i, v => isRut(v)) >= 0.6 && !/cargo|abono|monto|debito|credito|importe|valor|amount/.test(h[i]));
   const used = new Set();
   const pick = (res, ok = () => true) => {
     for (const re of res) {
@@ -1278,10 +1318,18 @@ function buildImport() {
   const out = [];
   const seen = {};
   if (m.date < 0 || (m.cargo < 0 && m.abono < 0 && m.monto < 0)) return { items: out, m };
-  for (const r of importRows.slice(importHeader + 1)) {
+  // Revisa todas las filas, no solo las de después del encabezado: en los PDF el encabezado
+  // se repite en cada página y las filas sin fecha válida (títulos, saldos) se saltan solas
+  for (const r of importRows.filter((_, i) => i !== importHeader)) {
     const date = parseDate(r[m.date]);
     if (!date) continue;
-    const desc = m.desc >= 0 ? String(r[m.desc] ?? '').replace(/\s+/g, ' ').trim() : '';
+    let desc = m.desc >= 0 ? String(r[m.desc] ?? '').replace(/\s+/g, ' ').trim() : '';
+    // Sin descripción: usa otra columna de texto de la fila (ej. "Transferencia recibida" en Mercado Pago)
+    if (!desc) {
+      const skip = new Set([m.date, m.cargo, m.abono, m.monto, m.tipo]);
+      desc = r.map(c => String(c ?? '').trim()).find((c, i) => !skip.has(i) && c.length > 2 && /[a-záéíóúñ]/i.test(c)
+        && !/^(clp|usd)$/i.test(c) && isNaN(parseAmount(c)) && !parseDate(c)) || '';
+    }
     // Filas que no son movimientos: saldos, totales y datos del titular (RUT, cuenta)
     const rowText = norm(r.join(' '));
     if (/saldo (anterior|inicial|final|al |disponible|contable)|^(saldo|total|sub ?total|resumen)\b/.test(norm(desc))
