@@ -1,8 +1,8 @@
 {
-  "version": "1.21.1",
+  "version": "1.21.3",
   "notes": [
-    "Botón \"Borrar\" en cada cartola del historial, aunque ya no aparezcan sus movimientos",
-    "Se pueden borrar las importaciones antiguas que no tenían registro",
-    "Ventana de confirmación antes de borrar, para no hacerlo sin querer"
+    "Al editar un gasto puedes marcarlo como \"Ahorro para una meta\": suma a la meta y deja de contar como gasto",
+    "Al editar un movimiento siempre puedes marcarlo como \"Entre mis cuentas\" y elegir su cuenta",
+    "Botón \"Borrar\" en cada cartola del historial, con ventana de confirmación"
   ]
 }

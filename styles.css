@@ -721,6 +721,7 @@ dialog form > .actions {
 .acc-row small { font-weight: 600; }
 .acc-row .fill { background: var(--primary); }
 .txn.internal { opacity: .65; }
+.txn.saving .amt { color: var(--good); }
 .txn.internal .amt { text-decoration: line-through; text-decoration-thickness: 1px; }
 
 /* ---------- Confirmación de borrado ---------- */

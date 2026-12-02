@@ -11,8 +11,14 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.21.1';
+const APP_VERSION = '1.21.3';
 const CHANGELOG = [
+  { v: '1.21.3', date: '2026-12-02', items: [
+    'Al editar un gasto puedes marcarlo como "Ahorro para una meta": suma a la meta y deja de contar como gasto',
+  ] },
+  { v: '1.21.2', date: '2026-12-02', items: [
+    'Al editar un movimiento siempre puedes marcarlo como "Entre mis cuentas" y elegir (o crear) su cuenta',
+  ] },
   { v: '1.21.1', date: '2026-12-02', items: [
     'Botón "Borrar" en cada cartola del historial, aunque ya no aparezcan sus movimientos',
     'Se pueden borrar las importaciones antiguas que no tenían registro',
@@ -362,7 +368,8 @@ function categorize(desc, type, extra = '') {
 /* ---------- Cálculos ----------
    Los movimientos "entre mis cuentas" (t.internal) no son gastos ni ingresos reales:
    se ven en Movimientos, pero no cuentan en totales, gráficos ni recomendaciones. */
-const countable = t => !t.internal;
+// También el ahorro para una meta (t.goalId): no es un gasto, suma a la meta
+const countable = t => !t.internal && !t.goalId;
 const txnsOfMonthAll = mk => state.txns.filter(t => monthOf(t.date) === mk);
 const txnsOfMonth = mk => state.txns.filter(t => monthOf(t.date) === mk && countable(t));
 function totals(mk) {
@@ -763,9 +770,10 @@ function renderMovs() {
     for (const t of ts) {
       const c = catById(t.cat);
       const acc = state.accounts.length > 1 ? accById(accountOf(t)) : null;
-      html += `<button class="txn ${t.internal ? 'internal' : ''}" data-id="${esc(t.id)}">
-        ${t.internal ? '<span class="bubble" style="--c:#8c8c8c">🔄</span>' : bubble(c)}
-        <span class="info"><div class="desc">${esc(t.desc || c.name)}</div><div class="cat">${t.internal ? 'Entre mis cuentas · no cuenta' : esc(c.name)}${acc ? ` · ${esc(acc.emoji)} ${esc(acc.name)}` : ''}${t.qty > 1 ? ` · ${t.qty} × ${money(t.unit)}` : ''}${t.src === 'fijo' ? ' · fijo' : ''}</div></span>
+      const goal = t.goalId ? state.goals.find(g => g.id === t.goalId) : null;
+      html += `<button class="txn ${t.internal ? 'internal' : ''} ${goal ? 'saving' : ''}" data-id="${esc(t.id)}">
+        ${goal ? `<span class="bubble" style="--c:#14805c">${esc(goal.emoji || '🎯')}</span>` : t.internal ? '<span class="bubble" style="--c:#8c8c8c">🔄</span>' : bubble(c)}
+        <span class="info"><div class="desc">${esc(t.desc || c.name)}</div><div class="cat">${goal ? `🎯 Ahorro · ${esc(goal.name)}` : t.internal ? 'Entre mis cuentas · no cuenta' : esc(c.name)}${acc ? ` · ${esc(acc.emoji)} ${esc(acc.name)}` : ''}${t.qty > 1 ? ` · ${t.qty} × ${money(t.unit)}` : ''}${t.src === 'fijo' ? ' · fijo' : ''}</div></span>
         <span class="amt ${t.type === 'ingreso' ? 'in' : ''}">${t.type === 'ingreso' ? '+' : '−'}${money(t.amount)}</span>
       </button>`;
     }
@@ -957,6 +965,7 @@ function fillCatGrid() {
   $('#txnCats').innerHTML = list.map(c => `<button type="button" data-cat="${esc(c.id)}" class="${c.id === txnCat ? 'active' : ''}">${bubble(c)}${esc(c.name)}</button>`).join('');
   $$('#txnType button').forEach(b => b.classList.toggle('active', b.dataset.type === txnType));
   updateLearn();
+  updateGoalField();
 }
 function updateLearn() {
   const desc = $('#txnDesc').value.trim();
@@ -980,12 +989,12 @@ function openTxn(id) {
   $('#txnLearn').checked = false;
   delete $('#txnLearnKw').dataset.touched;
   $('#txnDelete').hidden = !t;
-  // Cuenta (si tienes más de una) y "Entre mis cuentas"
-  const multi = state.accounts.length > 1;
-  $('#txnAccWrap').hidden = !multi;
+  // Cuenta y "Entre mis cuentas": siempre visibles (desde la lista de cuentas también se puede crear una nueva)
+  $('#txnAccWrap').hidden = false;
   $('#txnAccount').innerHTML = accountOptions(t ? accountOf(t) : (state.lastManualAccount && state.accounts.some(a => a.id === state.lastManualAccount) ? state.lastManualAccount : state.accounts[0].id), true);
-  $('#txnInternalWrap').hidden = !multi;
+  $('#txnInternalWrap').hidden = false;
   $('#txnInternal').checked = !!t?.internal;
+  $('#txnGoal').innerHTML = goalOptions(t?.goalId && state.goals.some(g => g.id === t.goalId) ? t.goalId : '');
   fillCatGrid();
   $('#txnDialog').showModal();
   if (!t) setTimeout(() => $('#txnAmount').focus(), 50);
@@ -1156,8 +1165,11 @@ function saveTxn(e) {
     state.txns.push(t);
   }
   if (qty > 1) { t.qty = qty; t.unit = unit; } else { delete t.qty; delete t.unit; }
-  if (state.accounts.length > 1) {
-    t.account = $('#txnAccount').value;
+  // Ahorro para una meta (solo gastos)
+  const goalId = txnType === 'gasto' && state.goals.some(g => g.id === $('#txnGoal').value) ? $('#txnGoal').value : '';
+  if (goalId) { t.goalId = goalId; $('#txnInternal').checked = false; } else delete t.goalId;
+  {
+    if (state.accounts.some(a => a.id === $('#txnAccount').value)) t.account = $('#txnAccount').value;
     if (!editing) state.lastManualAccount = t.account;
     const wasInternal = !!t.internal, nowInternal = $('#txnInternal').checked;
     if (wasInternal !== nowInternal) {
@@ -2317,7 +2329,21 @@ function fixedSummary() {
 /* =========================================================
    3) METAS DE AHORRO
    ========================================================= */
-const goalSaved = g => (g.moves || []).reduce((a, m) => a + m.amount, 0);
+// Lo ahorrado = abonos/retiros a mano + movimientos marcados como "Ahorro para esta meta"
+const goalTxns = g => state.txns.filter(t => t.goalId === g.id && t.type === 'gasto');
+const goalSaved = g => (g.moves || []).reduce((a, m) => a + m.amount, 0) + goalTxns(g).reduce((a, t) => a + t.amount, 0);
+function goalOptions(selected) {
+  return '<option value="">— No es ahorro —</option>' +
+    state.goals.map(g => `<option value="${esc(g.id)}" ${g.id === selected ? 'selected' : ''}>${esc(g.emoji || '🎯')} ${esc(g.name)}</option>`).join('') +
+    '<option value="__new">➕ Nueva meta…</option>';
+}
+// Solo los gastos pueden ser ahorro (y "Entre mis cuentas" no aplica si es ahorro)
+function updateGoalField() {
+  const isGasto = txnType === 'gasto';
+  $('#txnGoalWrap').hidden = !isGasto;
+  if (!isGasto) $('#txnGoal').value = '';
+  $('#txnInternalWrap').hidden = !!$('#txnGoal').value;
+}
 function goalPace(g) {
   const left = Math.max(0, g.target - goalSaved(g));
   if (!g.deadline || !left) return '';
@@ -2335,6 +2361,7 @@ function renderGoals() {
         <span class="gl-pct">${Math.floor(p)}%</span></div>
       <div class="track"><div class="fill" style="width:${p}%"></div></div>
       ${!done ? `<p class="muted small" style="margin:4px 0 0">${esc(goalPace(g) || `Te faltan ${money(g.target - s)}`)}</p>` : ''}
+      ${goalTxns(g).length ? `<p class="muted small" style="margin:2px 0 0">Incluye ${goalTxns(g).length} ${goalTxns(g).length === 1 ? 'movimiento marcado' : 'movimientos marcados'} como ahorro</p>` : ''}
       <div class="row" style="margin-top:10px">
         <button type="button" class="btn small primary grow" data-goal-add>＋ Abonar</button>
         <button type="button" class="btn small grow" data-goal-sub ${s ? '' : 'disabled'}>− Sacar</button>
@@ -2435,13 +2462,24 @@ function bind() {
       if (!confirm(`¿Eliminar la cuenta "${a.name}"?${n ? ` Sus ${n} movimientos pasarán a "${main.name}".` : ''}`)) return;
       state.txns.forEach(t => { if (accountOf(t) === a.id) t.account = main.id; });
       state.accounts = state.accounts.filter(x => x.id !== a.id);
-      // Si queda una sola cuenta, ya no hay movimientos "entre mis cuentas"
-      if (state.accounts.length < 2) state.txns.forEach(t => { delete t.internal; delete t.pairId; });
       save(); render();
     }
   });
   $('#importAccount').addEventListener('change', e => handleNewAccountSelect(e.target, state.lastImportAccount));
   $('#txnAccount').addEventListener('change', e => handleNewAccountSelect(e.target));
+  // Ahorro para una meta: "Nueva meta…" la crea en el momento
+  $('#txnGoal').addEventListener('change', e => {
+    if (e.target.value === '__new') {
+      const name = (prompt('Nombre de la meta (ej: Vacaciones, Fondo de emergencia):') || '').trim();
+      const target = name ? digits(prompt(`¿Cuánto quieres juntar para "${name}"?`) || '') : 0;
+      if (name && target) {
+        const g = { id: 'gl_' + uid(), name: name.slice(0, 30), emoji: '🎯', target, deadline: null, moves: [], created: todayISO() };
+        state.goals.push(g); save();
+        e.target.innerHTML = goalOptions(g.id);
+      } else e.target.value = '';
+    }
+    updateGoalField();
+  });
 
   // ---- 2) Gastos fijos ----
   $('#fxList').addEventListener('click', e => {
@@ -2494,7 +2532,10 @@ function bind() {
       if (add && goalSaved(g) >= g.target) toast(`🎉 ¡Lograste tu meta "${g.name}"!`);
       else toast(add ? `＋${money(v)} a ${g.name}` : `−${money(-amount)} de ${g.name}`);
     } else if (e.target.closest('[data-goal-del]')) {
-      if (confirm(`¿Eliminar la meta "${g.name}"?`)) { state.goals = state.goals.filter(x => x.id !== g.id); save(); renderGoals(); }
+      if (confirm(`¿Eliminar la meta "${g.name}"?${goalTxns(g).length ? ` Sus ${goalTxns(g).length} movimientos de ahorro volverán a contar como gastos.` : ''}`)) {
+        state.txns.forEach(t => { if (t.goalId === g.id) delete t.goalId; });
+        state.goals = state.goals.filter(x => x.id !== g.id); save(); renderGoals();
+      }
     }
   });
 
