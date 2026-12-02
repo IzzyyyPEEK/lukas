@@ -1,14 +1,19 @@
 // Lukas — Copyright (c) 2026 Izzy. Todos los derechos reservados. Ver LICENSE.
 // Service worker: permite usar la app sin conexión.
 // Al cambiar archivos de la app, sube el número de versión.
-const CACHE = 'lukas-1.16.0';
+const CACHE = 'lukas-1.16.1';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' → guarda copias recién descargadas, no las que el navegador tenía guardadas
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
@@ -28,9 +33,16 @@ self.addEventListener('fetch', e => {
   const isLib = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'].includes(url.hostname);
   if (!sameOrigin && !isLib) return;
 
-  // Red primero (para recibir actualizaciones), caché si no hay conexión.
+  // Archivos de la app: siempre pregunta al servidor si hay algo nuevo ('no-cache'),
+  // para no quedar con una versión vieja guardada por el navegador.
+  let network;
+  if (!sameOrigin) network = fetch(req);
+  else if (req.mode === 'navigate') network = fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' });
+  else network = fetch(req, { cache: 'no-cache' });
+
+  // Red primero; si no hay conexión, usa la copia guardada.
   e.respondWith(
-    fetch(req)
+    network
       .then(res => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
         return res;

@@ -9,9 +9,14 @@
 /* ---------- Versión ----------
    Al publicar una versión nueva:
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
-   2) pon el mismo número en version.json y en CACHE dentro de sw.js. */
-const APP_VERSION = '1.16.0';
+   2) pon el mismo número en version.json, en CACHE dentro de sw.js
+      y en los "?v=" de styles.css y app.js dentro de index.html. */
+const APP_VERSION = '1.16.1';
 const CHANGELOG = [
+  { v: '1.16.1', date: '2026-12-01', items: [
+    'Arreglo: el aviso "Hay una nueva versión" ya no se queda pegado después de actualizar',
+    'Al actualizar, Lukas descarga de verdad los archivos nuevos',
+  ] },
   { v: '1.16.0', date: '2026-12-01', items: [
     'Nueva pantalla de carga al abrir Lukas',
     'El inicio desde el ícono del teléfono ahora es verde, igual que la pantalla de carga',
@@ -1391,12 +1396,25 @@ async function checkForUpdate(manual) {
 async function applyUpdate() {
   toast('Actualizando…');
   try {
+    // 1) Vuelve a descargar cada archivo saltándose el caché del navegador
+    //    (GitHub Pages deja que el teléfono guarde copias hasta 10 minutos)
+    const files = ['./', 'index.html', 'app.js', 'styles.css', 'sw.js', 'manifest.webmanifest', 'version.json'];
+    await Promise.all(files.map(f => fetch(f, { cache: 'reload' }).catch(() => {})));
+    // 2) Instala el modo sin conexión nuevo y espera a que quede activo (máximo 4 segundos)
     const reg = await navigator.serviceWorker?.getRegistration();
-    await reg?.update();
-    // Borra solo los archivos guardados de la app; tus datos no se tocan.
-    if (window.caches) for (const k of await caches.keys()) if (k.startsWith('lukas-')) await caches.delete(k);
+    if (reg) {
+      await reg.update().catch(() => {});
+      const sw = reg.installing || reg.waiting;
+      if (sw) await new Promise(res => {
+        const t = setTimeout(res, 4000);
+        sw.addEventListener('statechange', () => { if (sw.state === 'activated' || sw.state === 'redundant') { clearTimeout(t); res(); } });
+      });
+    }
   } catch {}
-  location.reload();
+  // 3) Recarga pidiendo la versión nueva (tus datos no se tocan)
+  const u = new URL(location.href);
+  u.searchParams.set('v', latestVersion || Date.now());
+  location.replace(u.href);
 }
 
 function showNewsIfUpdated() {
@@ -1868,6 +1886,8 @@ function hideSplash() {
   }, Math.max(0, SPLASH_MIN_MS - performance.now()));
 }
 hideSplash();
+// Quita el "?v=…" que deja el botón Actualizar en la dirección
+try { if (new URL(location.href).searchParams.has('v')) history.replaceState(null, '', location.pathname + location.hash); } catch {}
 
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
