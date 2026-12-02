@@ -1,9 +1,8 @@
 {
-  "version": "1.19.0",
+  "version": "1.19.1",
   "notes": [
-    "Clasifica mucho mejor: reconoce cientos de comercios y servicios de Chile",
-    "Entiende nombres como \"Mercadopago *comercio\" o \"Google *juego\", y usa el tipo de movimiento",
-    "Nuevo asistente \"Organizar gastos\": clasifica por comercio lo que quedó en \"Otros\" y lo recuerda",
-    "Toca una categoría en el gráfico de Análisis (o en Inicio) para ver sus gastos en detalle"
+    "Las transferencias que solo muestran el nombre de una persona ahora van a Transferencias",
+    "Se reclasifica sola lo que ya estaba en \"Otros\"",
+    "Incluye todo lo de la 1.19.0: más comercios reconocidos, asistente \"Organizar gastos\" y detalle al tocar la dona"
   ]
 }

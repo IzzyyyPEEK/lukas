@@ -11,8 +11,12 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.19.0';
+const APP_VERSION = '1.19.1';
 const CHANGELOG = [
+  { v: '1.19.1', date: '2026-12-02', items: [
+    'Las transferencias que solo muestran el nombre de una persona ahora van a Transferencias',
+    'Se reclasifica sola lo que ya estaba en "Otros"',
+  ] },
   { v: '1.19.0', date: '2026-12-02', items: [
     'Clasifica mucho mejor: reconoce cientos de comercios y servicios de Chile',
     'Entiende nombres como "Mercadopago *comercio" o "Google *juego", y usa el tipo de movimiento',
@@ -196,14 +200,14 @@ const DEFAULT_CATS = [
 
 // Palabras conocidas → categoría. Se comparan al inicio de una palabra ("enel" no calza con "general").
 // Al agregar palabras nuevas aquí, sube RULES_VERSION para que también les lleguen a quienes ya usan la app.
-const RULES_VERSION = 2;
+const RULES_VERSION = 3;   // 3: transferencias a personas (solo nombre) → Transferencias
 const RULE_GROUPS = {
   comida: ['uber eats', 'rappi', 'pedidosya', 'pedidos ya', 'mcdonald', 'starbucks', 'burger king', 'burger', 'domino', 'juan maestro',
     'doggis', 'kfc', 'wendy', 'subway', 'taco bell', 'papa john', 'pizza', 'telepizza', 'little caesar', 'sushi', 'niu sushi', 'wok',
     'empanada', 'cafe', 'cafeteria', 'dunkin', 'juan valdez', 'castano', 'pasteleria', 'panaderia', 'heladeria', 'restaurant',
     'restoran', 'sangucheria', 'fuente de soda', 'chorrillana', 'pollo', 'emporio la rosa', 'tarragona', 'schopdog', 'savory',
     'mamut', 'dominos', 'fast food', 'food', 'comida', 'delivery', 'cerveceria', 'botilleria', 'confiteria', 'torta', 'pastel',
-    'completo', 'hamburgues', 'sangucher', 'shawarma', 'kebab'],
+    'completo', 'hamburgues', 'sangucher', 'shawarma', 'kebab', 'rapaz'],
   super: ['lider', 'jumbo', 'unimarc', 'santa isabel', 'sta isabel', 'tottus', 'acuenta', 'ok market', 'oxxo', 'big john', 'montserrat', 'alvi',
     'mayorista 10', 'supermercado', 'super ', 'minimarket', 'mini market', 'almacen', 'cornershop', 'distribuidora', 'verduleria', 'carniceria'],
   transporte: ['uber', 'cabify', 'didi', 'indriver', 'metro', 'red movilidad', 'transantiago', 'bip', 'copec', 'shell', 'petrobras',
@@ -211,7 +215,7 @@ const RULE_GROUPS = {
     'pullman', 'latam', 'sky airline', 'jetsmart', 'buses', 'bencina', 'combustible', 'peaje', 'taxi', 'lime', 'scooter'],
   cuentas: ['enel', 'cge', 'chilquinta', 'saesa', 'aguas andinas', 'esval', 'essbio', 'nuevosur', 'metrogas', 'abastible', 'lipigas',
     'gasco', 'entel', 'movistar', 'claro', 'vtr', 'wom', 'mundo pacifico', 'gtd', 'directv', 'virgin mobile', 'servipag', 'sencillito',
-    'recarga', 'internet', 'telefonia', 'luz', 'agua potable', 'gas licuado'],
+    'recarga', 'internet', 'telefonia', 'agua potable', 'gas licuado'],
   hogar: ['arriendo', 'gastos comunes', 'condominio', 'sodimac', 'easy', 'homecenter', 'construmart', 'ikea', 'casa ideas', 'ferreteria', 'muebles'],
   salud: ['farmacia', 'cruz verde', 'salcobrand', 'ahumada', 'dr simi', 'knop', 'isapre', 'fonasa', 'clinica', 'integramedica', 'redsalud',
     'megasalud', 'vidaintegra', 'dental', 'optica', 'laboratorio', 'medico', 'hospital', 'banmedica', 'colmena', 'consalud', 'cruz blanca',
@@ -232,6 +236,28 @@ const RULE_GROUPS = {
   otros_ing: ['rentabilidad', 'intereses', 'interes ganado', 'devolucion', 'reembolso', 'cashback', 'reintegro'],
 };
 const DEFAULT_RULES = Object.entries(RULE_GROUPS).flatMap(([cat, kws]) => kws.map(kw => ({ kw, cat })));
+
+// ¿La descripción es el nombre de una persona? (transferencias: "Hector", "Milenka Rojas", "HERRERA CASTILLO ISAIAS")
+const FIRST_NAMES = new Set(('juan jose luis carlos jorge francisco pedro diego sebastian matias nicolas felipe cristian christian ' +
+  'rodrigo pablo javier alejandro andres daniel manuel miguel ricardo fernando sergio claudio patricio hector mario oscar raul ' +
+  'victor gonzalo ignacio tomas benjamin vicente martin joaquin agustin maximiliano lucas gabriel samuel isaias esteban eduardo ' +
+  'roberto marcelo mauricio alexis camilo bastian kevin brayan jonathan alvaro hugo ivan julio cesar renato emilio rafael ariel ' +
+  'david angel simon franco gaspar alonso cristobal leonardo hernan rene enrique alberto arturo antonio guillermo jaime nelson ' +
+  'rolando ruben santiago thomas emiliano mateo ignacia maria ana carolina camila valentina javiera catalina fernanda constanza ' +
+  'francisca daniela paula andrea claudia patricia carmen rosa isabel sofia antonia martina isidora josefa trinidad emilia ' +
+  'agustina florencia macarena karina katherine nicole paola veronica monica marcela alejandra gabriela natalia barbara sandra ' +
+  'lorena cecilia gloria teresa elena silvia pamela viviana milenka yasna scarlett belen pia rocio romina tamara fabiola ximena ' +
+  'jimena margarita juana luisa laura lucia sara julia beatriz angela susana cristina mariana victoria amanda noemi ester raquel ' +
+  'denisse yesenia jacqueline maite valeria antonella renata amparo krishna jeremy dylan axel bruno').split(' '));
+const NOT_PERSON_RE = /\b(spa|ltda|limitada|eirl|s\.?a|sociedad|comercial|servicios|inversiones|store|shop|market|express|tienda|local|club|bar|cafe|restaurant|chile|santiago|online|pago|compra|empresa|centro|plaza|mall|farmacia|super)\b|shop|store|market/;
+function looksLikePerson(desc) {
+  const s = norm(desc).replace(/[^a-zñ\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s || /\d/.test(norm(desc))) return false;
+  const words = s.split(' ');
+  if (words.length > 5 || NOT_PERSON_RE.test(s)) return false;
+  if (['la', 'el', 'los', 'las', 'don', 'dona', 'san', 'santa', 'mi', 'tu'].includes(words[0])) return false;
+  return words.some(w => FIRST_NAMES.has(w));
+}
 
 // Quita prefijos de pasarelas de pago para quedarse con el nombre real del comercio:
 // "Mercadopago *laterner" → "laterner" · "Google *clash royale" → "clash royale" · "Ks* betano" → "betano"
@@ -305,6 +331,8 @@ function categorize(desc, type, extra = '') {
       if (c && c.type === type && ruleMatches(d, r.kw)) return r.cat;
     }
   }
+  // Gasto con nombre de persona y sin regla que calce: es una transferencia
+  if (type === 'gasto' && looksLikePerson(desc) && state.cats.some(c => c.id === 'transfer')) return 'transfer';
   return type === 'ingreso' ? (catsOf('ingreso').find(c => c.id === 'otros_ing') || catsOf('ingreso')[0])?.id
                             : (catsOf('gasto').find(c => c.id === 'otros') || catsOf('gasto')[0])?.id;
 }
