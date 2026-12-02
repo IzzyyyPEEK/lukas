@@ -1,7 +1,8 @@
 {
-  "version": "1.21.3",
+  "version": "1.21.4",
   "notes": [
-    "Al editar un gasto puedes marcarlo como \"Ahorro para una meta\": suma a la meta y deja de contar como gasto",
+    "Al marcar \"Entre mis cuentas\" puedes pedir que lo recuerde para lo que ya tienes y las próximas cartolas",
+    "Al editar un gasto puedes marcarlo como \"Ahorro para una meta\"",
     "Al editar un movimiento siempre puedes marcarlo como \"Entre mis cuentas\" y elegir su cuenta",
     "Botón \"Borrar\" en cada cartola del historial, con ventana de confirmación"
   ]

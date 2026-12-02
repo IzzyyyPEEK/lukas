@@ -11,8 +11,12 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.21.3';
+const APP_VERSION = '1.21.4';
 const CHANGELOG = [
+  { v: '1.21.4', date: '2026-12-02', items: [
+    'Al marcar "Entre mis cuentas" puedes pedir que lo recuerde: se aplica a lo que ya tienes y a las próximas cartolas',
+    'Las reglas "siempre entre mis cuentas" se ven y se borran en Ajustes → Mis cuentas',
+  ] },
   { v: '1.21.3', date: '2026-12-02', items: [
     'Al editar un gasto puedes marcarlo como "Ahorro para una meta": suma a la meta y deja de contar como gasto',
   ] },
@@ -994,6 +998,9 @@ function openTxn(id) {
   $('#txnAccount').innerHTML = accountOptions(t ? accountOf(t) : (state.lastManualAccount && state.accounts.some(a => a.id === state.lastManualAccount) ? state.lastManualAccount : state.accounts[0].id), true);
   $('#txnInternalWrap').hidden = false;
   $('#txnInternal').checked = !!t?.internal;
+  $('#intLearn').checked = false;
+  delete $('#intLearnKw').dataset.touched;
+  updateIntLearn();
   $('#txnGoal').innerHTML = goalOptions(t?.goalId && state.goals.some(g => g.id === t.goalId) ? t.goalId : '');
   fillCatGrid();
   $('#txnDialog').showModal();
@@ -1179,6 +1186,10 @@ function saveTxn(e) {
     }
   }
   let msg = editing ? 'Movimiento actualizado' : 'Movimiento guardado';
+  if (!$('#intLearnWrap').hidden && $('#intLearn').checked) {
+    const n = addInternalRule($('#intLearnKw').value);
+    msg += n ? ` · 🔄 ${n} más marcados entre tus cuentas` : ' · 🔄 lo recordaré';
+  }
   if (!$('#learnWrap').hidden && $('#txnLearn').checked) {
     const n = addRule($('#txnLearnKw').value, txnCat, true);
     msg += n ? ` · ${n} más recategorizados` : ' · regla guardada';
@@ -1589,7 +1600,7 @@ function finishImports() {
   if (d.dup) parts.push(`${d.dup} ${d.dup === 1 ? 'repetido omitido' : 'repetidos omitidos'}`);
   if (d.skipped) parts.push(`${d.skipped} ${d.skipped === 1 ? 'cartola omitida' : 'cartolas omitidas'}`);
   // Movimientos entre tus cuentas (ej. de CuentaRUT a Mercado Pago): se marcan para no contarlos doble
-  const internal = d.added ? detectInternal() : 0;
+  const internal = d.added ? applyInternalRules() + detectInternal() : 0;
   if (internal) { save(); parts.push(`🔄 ${internal} entre tus cuentas (no cuentan)`); }
   toast((d.files > 1 ? `${d.files} cartolas: ` : '') + parts.join(' · '));
   if (d.added) showView('movs'); else render();
@@ -2175,6 +2186,7 @@ function handleNewAccountSelect(sel, fallback) {
   else sel.value = fallback || state.accounts[0].id;
 }
 function renderAccountsCard() {
+  renderInternalRules();
   $('#accList').innerHTML = state.accounts.map((a, i) => {
     const n = state.txns.filter(t => accountOf(t) === a.id).length;
     return `<div class="list-item" data-acc="${esc(a.id)}">
@@ -2184,6 +2196,33 @@ function renderAccountsCard() {
       ${state.accounts.length > 1 ? `<button type="button" class="x-btn" data-acc-del="${esc(a.id)}" aria-label="Eliminar cuenta">✕</button>` : ''}
     </div>`;
   }).join('');
+}
+
+// Reglas "siempre entre mis cuentas": si la descripción contiene la palabra, el movimiento no cuenta
+const txnText = t => [cleanMerchant(t.desc), norm(t.desc), norm(t.extra || '')].join(' | ');
+function applyInternalRules(only) {
+  const rules = state.internalRules || [];
+  if (!rules.length) return 0;
+  let n = 0;
+  for (const t of (only || state.txns)) {
+    if (t.internal || t.internalOff || t.goalId) continue;
+    if (rules.some(r => ruleMatches(txnText(t), r.kw))) { t.internal = true; n++; }
+  }
+  return n;
+}
+function addInternalRule(kw) {
+  kw = norm(kw);
+  if (!kw || kw.length < 3) return 0;
+  state.internalRules = (state.internalRules || []).filter(r => r.kw !== kw);
+  state.internalRules.push({ kw });
+  // Recordar es una decisión explícita: también aplica a los que habías desmarcado por calce automático
+  for (const t of state.txns) if (t.internalOff && !t.pairId && ruleMatches(txnText(t), kw)) delete t.internalOff;
+  return applyInternalRules();
+}
+function renderInternalRules() {
+  const rules = state.internalRules || [];
+  $('#intRulesWrap').hidden = !rules.length;
+  $('#intRules').innerHTML = rules.map(r => `<span class="rchip">🔄 ${esc(r.kw)}<button type="button" data-int-rule="${esc(r.kw)}" aria-label="Quitar regla ${esc(r.kw)}">✕</button></span>`).join('');
 }
 
 // Movimientos entre mis cuentas: sale un monto de una cuenta y entra el mismo en otra en ±3 días
@@ -2343,6 +2382,14 @@ function updateGoalField() {
   $('#txnGoalWrap').hidden = !isGasto;
   if (!isGasto) $('#txnGoal').value = '';
   $('#txnInternalWrap').hidden = !!$('#txnGoal').value;
+  updateIntLearn();
+}
+// "Recordar … siempre es entre mis cuentas": visible al marcar la casilla, con el texto sugerido
+function updateIntLearn() {
+  const desc = $('#txnDesc').value.trim();
+  const show = $('#txnInternal').checked && !$('#txnInternalWrap').hidden && !!desc;
+  $('#intLearnWrap').hidden = !show;
+  if (show && !$('#intLearnKw').dataset.touched) $('#intLearnKw').value = (cleanMerchant(desc) || norm(desc)).slice(0, 40);
 }
 function goalPace(g) {
   const left = Math.max(0, g.target - goalSaved(g));
@@ -2467,6 +2514,15 @@ function bind() {
   });
   $('#importAccount').addEventListener('change', e => handleNewAccountSelect(e.target, state.lastImportAccount));
   $('#txnAccount').addEventListener('change', e => handleNewAccountSelect(e.target));
+  // "Recordar … siempre es entre mis cuentas"
+  $('#txnInternal').addEventListener('change', updateIntLearn);
+  $('#txnDesc').addEventListener('input', updateIntLearn);
+  $('#intLearnKw').addEventListener('input', e => { e.target.dataset.touched = '1'; $('#intLearn').checked = true; });
+  $('#intRules').addEventListener('click', e => {
+    const b = e.target.closest('[data-int-rule]'); if (!b) return;
+    state.internalRules = (state.internalRules || []).filter(r => r.kw !== b.dataset.intRule);
+    save(); render(); toast(`Regla «${b.dataset.intRule}» quitada (los movimientos ya marcados no cambian)`);
+  });
   // Ahorro para una meta: "Nueva meta…" la crea en el momento
   $('#txnGoal').addEventListener('change', e => {
     if (e.target.value === '__new') {
