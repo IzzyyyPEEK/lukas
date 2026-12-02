@@ -1,10 +1,8 @@
 {
-  "version": "1.21.0",
+  "version": "1.21.1",
   "notes": [
-    "🏦 Cuentas: separa CuentaRUT, Mercado Pago, tarjeta, efectivo… y elige la cuenta al importar",
-    "🔄 Lo que pasas entre tus cuentas se detecta solo y no cuenta como gasto ni ingreso",
-    "🔁 Gastos fijos y suscripciones: detectados solos, con aviso antes del cobro",
-    "🎯 Metas de ahorro con barra de avance",
-    "🤝 Deudas: quién te debe y a quién le debes, con recordatorio por WhatsApp"
+    "Botón \"Borrar\" en cada cartola del historial, aunque ya no aparezcan sus movimientos",
+    "Se pueden borrar las importaciones antiguas que no tenían registro",
+    "Ventana de confirmación antes de borrar, para no hacerlo sin querer"
   ]
 }

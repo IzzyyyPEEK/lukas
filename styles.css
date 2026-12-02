@@ -723,6 +723,15 @@ dialog form > .actions {
 .txn.internal { opacity: .65; }
 .txn.internal .amt { text-decoration: line-through; text-decoration-thickness: 1px; }
 
+/* ---------- Confirmación de borrado ---------- */
+.confirm-dialog { text-align: center; }
+.cf-ico { font-size: 40px; margin-bottom: 4px; }
+.cf-text { font-size: 14.5px; line-height: 1.5; color: var(--text); margin: 0 0 18px; }
+.cf-actions { display: flex; flex-direction: column; gap: 10px; }
+/* "Cancelar" queda arriba y destacado; "Sí, borrar" abajo, para no tocarlo sin querer */
+.cf-actions #cfOk { margin-top: 6px; }
+.imp-row .btn.danger { padding: 4px 10px; }
+
 /* ---------- Privacidad ---------- */
 .privacy-card { background: var(--good-soft); border-color: transparent; }
 .privacy-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; color: var(--good); }

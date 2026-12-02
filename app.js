@@ -11,8 +11,13 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.21.0';
+const APP_VERSION = '1.21.1';
 const CHANGELOG = [
+  { v: '1.21.1', date: '2026-12-02', items: [
+    'Botón "Borrar" en cada cartola del historial, aunque ya no aparezcan sus movimientos',
+    'Se pueden borrar las importaciones antiguas que no tenían registro',
+    'Ventana de confirmación antes de borrar, para no hacerlo sin querer',
+  ] },
   { v: '1.21.0', date: '2026-12-02', items: [
     '🏦 Cuentas: separa CuentaRUT, Mercado Pago, tarjeta, efectivo… y elige la cuenta al importar',
     '🔄 Lo que pasas entre tus cuentas se detecta solo y no cuenta como gasto ni ingreso',
@@ -897,17 +902,25 @@ function renderAjustes() {
   $('#ruleCat').innerHTML = state.cats.map(c => `<option value="${esc(c.id)}">${esc(c.emoji)} ${esc(c.name)}</option>`).join('');
   // Historial de cartolas importadas (más recientes primero)
   const imps = [...(state.imports || [])].reverse();
-  $('#importHistoryWrap').hidden = !imps.length;
-  $('#importHistoryCount').textContent = imps.length;
+  // Movimientos importados que no pertenecen a ninguna cartola del historial (importaciones antiguas)
+  const impIds = new Set(imps.map(i => i.id));
+  const orphans = state.txns.filter(t => t.src === 'import' && !impIds.has(t.importId)).length;
+  $('#importHistoryWrap').hidden = !imps.length && !orphans;
+  $('#importHistoryCount').textContent = imps.length + (orphans ? 1 : 0);
   $('#importHistory').innerHTML = imps.map(i => {
     const left = state.txns.filter(t => t.importId === i.id).length;
     const range = i.from ? (i.from === i.to ? fmtDate(i.from) : `${fmtDate(i.from)} – ${fmtDate(i.to)}`) : 'sin fechas';
+    const acc = state.accounts.length > 1 && i.account ? ` · ${accById(i.account).name}` : '';
     return `<div class="imp-row">
       <div class="grow"><div class="imp-name">${esc(i.name)}</div>
-        <div class="sub">${esc(i.format || '')} · importada el ${fmtDate(iso(new Date(i.at)))} · ${left} mov. · ${range}</div></div>
-      ${left ? `<button type="button" class="btn small" data-undo-import="${esc(i.id)}">Deshacer</button>` : ''}
+        <div class="sub">${esc(i.format || '')}${esc(acc)} · importada el ${fmtDate(iso(new Date(i.at)))} · ${left} mov. · ${range}</div></div>
+      <button type="button" class="btn small danger" data-del-import="${esc(i.id)}">🗑 Borrar</button>
     </div>`;
-  }).join('');
+  }).join('') + (orphans ? `<div class="imp-row">
+      <div class="grow"><div class="imp-name">Importaciones antiguas sin registro</div>
+        <div class="sub">${orphans} mov. importados antes de que existiera este historial</div></div>
+      <button type="button" class="btn small danger" data-del-import="__orphans">🗑 Borrar</button>
+    </div>` : '');
 
   // Reglas: contraídas por defecto y agrupadas por categoría como etiquetas compactas
   // Solo tus reglas; las palabras conocidas de Lukas funcionan solas y no se listan
@@ -1727,7 +1740,7 @@ function doImport(e) {
     state.imports = state.imports || [];
     state.imports.push({
       id: importId, name: currentImport.name, size: currentImport.size, hash: currentImport.hash, format: currentImport.format,
-      at: new Date().toISOString(), count: fresh.length, from: dates[0] || null, to: dates[dates.length - 1] || null,
+      at: new Date().toISOString(), count: fresh.length, from: dates[0] || null, to: dates[dates.length - 1] || null, account,
     });
   }
   importDone.files++;
@@ -1753,15 +1766,44 @@ function endImportStep() {
   setTimeout(nextImport, 150);
 }
 
-function undoImport(id) {
-  const rec = (state.imports || []).find(i => i.id === id);
+/* ---------- Ventana de confirmación (para acciones que no se pueden deshacer) ----------
+   El botón que confirma está en otra ventana y en otro lugar de la pantalla: hay que tocar dos veces. */
+let confirmAction = null;
+function askConfirm({ title, text, ok = 'Sí, borrar', onOk }) {
+  $('#cfTitle').textContent = title;
+  $('#cfText').innerHTML = text;
+  $('#cfOk').textContent = ok;
+  confirmAction = onOk;
+  $('#confirmDialog').showModal();
+}
+
+// Borrar una importación (y sus movimientos), aunque ya no aparezcan sus movimientos
+function deleteImport(id) {
+  const imps = state.imports || [];
+  if (id === '__orphans') {
+    const known = new Set(imps.map(i => i.id));
+    const isOrphan = t => t.src === 'import' && !known.has(t.importId);
+    const n = state.txns.filter(isOrphan).length;
+    askConfirm({
+      title: '¿Borrar importaciones antiguas?',
+      text: `Se borrarán <b>${n} movimientos importados</b> antes de que existiera el historial de cartolas.<br><br>Los gastos que anotaste a mano <b>no</b> se tocan. Esto no se puede deshacer.`,
+      onOk: () => { state.txns = state.txns.filter(t => !isOrphan(t)); save(); render(); toast(`🗑 ${n} movimientos borrados`); },
+    });
+    return;
+  }
+  const rec = imps.find(i => i.id === id);
   if (!rec) return;
   const n = state.txns.filter(t => t.importId === id).length;
-  if (!confirm(`¿Deshacer la importación de "${rec.name}"? Se borrarán sus ${n} movimientos importados.`)) return;
-  state.txns = state.txns.filter(t => t.importId !== id);
-  state.imports = state.imports.filter(i => i.id !== id);
-  save(); render();
-  toast(`Importación deshecha · ${n} movimientos borrados`);
+  askConfirm({
+    title: '¿Borrar esta importación?',
+    text: `<b>${esc(rec.name)}</b><br>${n ? `Se borrarán sus <b>${n} movimientos</b> y su registro del historial.` : 'Sus movimientos ya no están; se borrará solo su registro del historial.'}<br><br>Esto no se puede deshacer.`,
+    onOk: () => {
+      state.txns = state.txns.filter(t => t.importId !== id);
+      state.imports = imps.filter(i => i.id !== id);
+      save(); render();
+      toast(n ? `🗑 Importación borrada · ${n} movimientos` : '🗑 Registro borrado');
+    },
+  });
 }
 
 /* ---------- Respaldo ---------- */
@@ -2708,7 +2750,10 @@ function bind() {
   imp.addEventListener('close', endImportStep);
   imp.addEventListener('cancel', () => setTimeout(endImportStep, 0));
   imp.addEventListener('click', e => { if (e.target === imp) setTimeout(endImportStep, 0); });
-  $('#importHistory').addEventListener('click', e => { const b = e.target.closest('[data-undo-import]'); if (b) undoImport(b.dataset.undoImport); });
+  $('#importHistory').addEventListener('click', e => { const b = e.target.closest('[data-del-import]'); if (b) deleteImport(b.dataset.delImport); });
+  // Ventana de confirmación
+  $('#cfCancel').addEventListener('click', () => { confirmAction = null; $('#confirmDialog').close(); });
+  $('#cfOk').addEventListener('click', () => { const fn = confirmAction; confirmAction = null; $('#confirmDialog').close(); if (fn) fn(); });
   $('#importForm').addEventListener('submit', doImport);
   $('#importCancel').addEventListener('click', () => { $('#importDialog').close(); endImportStep(); });
 
