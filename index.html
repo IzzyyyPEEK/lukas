@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <!-- El "?v=" debe ser igual a APP_VERSION: obliga a cargar los archivos nuevos en cada versión -->
-  <link rel="stylesheet" href="styles.css?v=1.18.2">
+  <link rel="stylesheet" href="styles.css?v=1.19.0">
   <script>
     // Aplica el tema guardado antes de pintar, para evitar un parpadeo
     try { const t = localStorage.getItem('lukas:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
@@ -111,6 +111,16 @@
           <strong id="heroDaily">$0</strong>
           <em id="heroToday"></em>
         </div>
+      </div>
+
+      <!-- Aparece si hay gastos en "Otros gastos" -->
+      <div class="organize-promo" id="organizePromo" hidden>
+        <div class="ip-ico">🗂️</div>
+        <div class="grow">
+          <strong id="organizeTitle">Organiza tus gastos</strong>
+          <span>Clasifícalos por comercio en un minuto</span>
+        </div>
+        <button class="btn small primary" data-open-organize>Organizar</button>
       </div>
 
       <div class="import-promo" id="importPromo" hidden>
@@ -265,6 +275,8 @@
       <div class="card">
         <h3>Reglas automáticas</h3>
         <p class="muted small">Si la descripción contiene la palabra, se asigna esa categoría al importar.</p>
+        <p class="muted small" id="rulesKnown" style="margin-top:-6px"></p>
+        <button type="button" class="btn small block" data-open-organize style="margin-bottom:10px">🗂️ Organizar gastos sin categoría</button>
         <div class="row">
           <input type="text" id="ruleKw" placeholder="Ej: uber">
           <select id="ruleCat"></select>
@@ -441,6 +453,15 @@
     </form>
   </dialog>
 
+  <!-- Diálogo: organizar gastos sin categoría -->
+  <dialog id="organizeDialog">
+    <h3>🗂️ Organizar gastos</h3>
+    <p class="muted small" style="margin:-8px 0 4px">Elige una categoría para cada comercio. Lukas la recordará para tus próximas cartolas.</p>
+    <p class="small" style="margin:0 0 12px;font-weight:700" id="orgCount"></p>
+    <div id="orgList"></div>
+    <button type="button" class="btn primary block" id="orgClose" style="margin-top:12px">Listo</button>
+  </dialog>
+
   <!-- Diálogo: elegir mes y año -->
   <dialog id="monthDialog">
     <div class="yp-head">
@@ -482,6 +503,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.18.2"></script>
+  <script src="app.js?v=1.19.0"></script>
 </body>
 </html>

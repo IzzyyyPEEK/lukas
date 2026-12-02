@@ -11,8 +11,14 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.18.2';
+const APP_VERSION = '1.19.0';
 const CHANGELOG = [
+  { v: '1.19.0', date: '2026-12-02', items: [
+    'Clasifica mucho mejor: reconoce cientos de comercios y servicios de Chile',
+    'Entiende nombres como "Mercadopago *comercio" o "Google *juego", y usa el tipo de movimiento',
+    'Nuevo asistente "Organizar gastos": clasifica por comercio lo que quedó en "Otros" y lo recuerda',
+    'Toca una categoría en el gráfico de Análisis (o en Inicio) para ver sus gastos en detalle',
+  ] },
   { v: '1.18.2', date: '2026-12-02', items: [
     'Lee correctamente las cartolas en PDF de Mercado Pago',
     'En PDF de varias páginas ya no se pierden los movimientos de las primeras páginas',
@@ -188,40 +194,96 @@ const DEFAULT_CATS = [
   ['otros_ing', 'Otros ingresos', '💰', '#3b7dd8', 'ingreso', false],
 ].map(([id, name, emoji, color, type, optional]) => ({ id, name, emoji, color, type, optional, budget: 0 }));
 
-const DEFAULT_RULES = [
-  ['uber eats', 'comida'], ['rappi', 'comida'], ['pedidosya', 'comida'], ['mcdonald', 'comida'], ['starbucks', 'comida'],
-  ['burger king', 'comida'], ['domino', 'comida'], ['juan maestro', 'comida'], ['doggis', 'comida'], ['kfc', 'comida'],
-  ['uber', 'transporte'], ['cabify', 'transporte'], ['didi', 'transporte'], ['metro', 'transporte'], ['red movilidad', 'transporte'],
-  ['copec', 'transporte'], ['shell', 'transporte'], ['petrobras', 'transporte'], ['aramco', 'transporte'], ['autopista', 'transporte'],
-  ['lider', 'super'], ['jumbo', 'super'], ['unimarc', 'super'], ['santa isabel', 'super'], ['tottus', 'super'], ['acuenta', 'super'], ['ok market', 'super'],
-  ['netflix', 'suscripciones'], ['spotify', 'suscripciones'], ['disney', 'suscripciones'], ['hbo', 'suscripciones'],
-  ['prime video', 'suscripciones'], ['youtube', 'suscripciones'], ['apple.com', 'suscripciones'], ['crunchyroll', 'suscripciones'],
-  ['cinemark', 'diversion'], ['cineplanet', 'diversion'], ['cinepolis', 'diversion'], ['ticketmaster', 'diversion'], ['puntoticket', 'diversion'],
-  ['passline', 'diversion'], ['steam', 'diversion'], ['playstation', 'diversion'], ['nintendo', 'diversion'], ['xbox', 'diversion'],
-  ['falabella', 'compras'], ['ripley', 'compras'], ['mercadolibre', 'compras'], ['aliexpress', 'compras'], ['shein', 'compras'], ['temu', 'compras'], ['sodimac', 'compras'],
-  ['farmacia', 'salud'], ['cruz verde', 'salud'], ['salcobrand', 'salud'], ['ahumada', 'salud'], ['isapre', 'salud'], ['fonasa', 'salud'],
-  ['enel', 'cuentas'], ['aguas andinas', 'cuentas'], ['metrogas', 'cuentas'], ['abastible', 'cuentas'], ['lipigas', 'cuentas'], ['gasco', 'cuentas'],
-  ['entel', 'cuentas'], ['movistar', 'cuentas'], ['claro', 'cuentas'], ['vtr', 'cuentas'],
-  ['remuneracion', 'sueldo'], ['sueldo', 'sueldo'],
-  ['transferencia', 'transfer'], ['traspaso', 'transfer'], ['transf', 'transfer'],
-].map(([kw, cat]) => ({ kw, cat }));
+// Palabras conocidas → categoría. Se comparan al inicio de una palabra ("enel" no calza con "general").
+// Al agregar palabras nuevas aquí, sube RULES_VERSION para que también les lleguen a quienes ya usan la app.
+const RULES_VERSION = 2;
+const RULE_GROUPS = {
+  comida: ['uber eats', 'rappi', 'pedidosya', 'pedidos ya', 'mcdonald', 'starbucks', 'burger king', 'burger', 'domino', 'juan maestro',
+    'doggis', 'kfc', 'wendy', 'subway', 'taco bell', 'papa john', 'pizza', 'telepizza', 'little caesar', 'sushi', 'niu sushi', 'wok',
+    'empanada', 'cafe', 'cafeteria', 'dunkin', 'juan valdez', 'castano', 'pasteleria', 'panaderia', 'heladeria', 'restaurant',
+    'restoran', 'sangucheria', 'fuente de soda', 'chorrillana', 'pollo', 'emporio la rosa', 'tarragona', 'schopdog', 'savory',
+    'mamut', 'dominos', 'fast food', 'food', 'comida', 'delivery', 'cerveceria', 'botilleria', 'confiteria', 'torta', 'pastel',
+    'completo', 'hamburgues', 'sangucher', 'shawarma', 'kebab'],
+  super: ['lider', 'jumbo', 'unimarc', 'santa isabel', 'sta isabel', 'tottus', 'acuenta', 'ok market', 'oxxo', 'big john', 'montserrat', 'alvi',
+    'mayorista 10', 'supermercado', 'super ', 'minimarket', 'mini market', 'almacen', 'cornershop', 'distribuidora', 'verduleria', 'carniceria'],
+  transporte: ['uber', 'cabify', 'didi', 'indriver', 'metro', 'red movilidad', 'transantiago', 'bip', 'copec', 'shell', 'petrobras',
+    'aramco', 'esso', 'enex', 'terpel', 'autopista', 'costanera', 'vespucio', 'estacionamiento', 'parking', 'turbus', 'tur bus',
+    'pullman', 'latam', 'sky airline', 'jetsmart', 'buses', 'bencina', 'combustible', 'peaje', 'taxi', 'lime', 'scooter'],
+  cuentas: ['enel', 'cge', 'chilquinta', 'saesa', 'aguas andinas', 'esval', 'essbio', 'nuevosur', 'metrogas', 'abastible', 'lipigas',
+    'gasco', 'entel', 'movistar', 'claro', 'vtr', 'wom', 'mundo pacifico', 'gtd', 'directv', 'virgin mobile', 'servipag', 'sencillito',
+    'recarga', 'internet', 'telefonia', 'luz', 'agua potable', 'gas licuado'],
+  hogar: ['arriendo', 'gastos comunes', 'condominio', 'sodimac', 'easy', 'homecenter', 'construmart', 'ikea', 'casa ideas', 'ferreteria', 'muebles'],
+  salud: ['farmacia', 'cruz verde', 'salcobrand', 'ahumada', 'dr simi', 'knop', 'isapre', 'fonasa', 'clinica', 'integramedica', 'redsalud',
+    'megasalud', 'vidaintegra', 'dental', 'optica', 'laboratorio', 'medico', 'hospital', 'banmedica', 'colmena', 'consalud', 'cruz blanca',
+    'nueva masvida', 'veterinaria', 'psicolog', 'kinesiolog'],
+  diversion: ['cinemark', 'cineplanet', 'cinepolis', 'cine ', 'ticketmaster', 'puntoticket', 'passline', 'ticketplus', 'ticketpro', 'eventbrite',
+    'steam', 'playstation', 'nintendo', 'xbox', 'epic games', 'riot', 'clash', 'supercell', 'google play', 'roblox', 'garena', 'free fire',
+    'betano', 'betsson', 'jugabet', 'coolbet', '1xbet', 'bet365', 'apuesta', 'polla', 'loteria', 'casino', 'enjoy', 'dreams', 'juego',
+    'gamer', 'twitch', 'bowling', 'teatro', 'museo', 'concierto', 'discoteca', 'karaoke', 'gimnasio', 'smartfit', 'sportlife', 'energy'],
+  compras: ['falabella', 'ripley', 'paris', 'mercadolibre', 'mercado libre', 'aliexpress', 'shein', 'temu', 'amazon', 'hites', 'la polar',
+    'abcdin', 'h&m', 'zara', 'adidas', 'nike', 'decathlon', 'pc factory', 'spdigital', 'linio', 'dafiti', 'outlet', 'libreria', 'floreria',
+    'perfumeria', 'preunic', 'maicao', 'zapateria', 'ropa', 'tecnologia', 'bazar', 'regalo', 'jugueteria', 'mall '],
+  suscripciones: ['netflix', 'spotify', 'disney', 'hbo', 'max.com', 'prime video', 'amazon prime', 'youtube', 'apple.com', 'icloud',
+    'crunchyroll', 'paramount', 'star+', 'mubi', 'deezer', 'tidal', 'chatgpt', 'openai', 'claude', 'anthropic', 'canva', 'adobe',
+    'microsoft', 'office 365', 'game pass', 'playstation plus', 'google one', 'dropbox', 'duolingo', 'suscripcion', 'membresia'],
+  educacion: ['universidad', 'instituto', 'colegio', 'duoc', 'inacap', 'udemy', 'coursera', 'platzi', 'matricula', 'arancel', 'curso', 'preuniversitario'],
+  transfer: ['transferencia', 'traspaso', 'transf', 'envio de dinero'],
+  sueldo: ['remuneracion', 'sueldo', 'liquidacion', 'honorarios', 'nomina'],
+  otros_ing: ['rentabilidad', 'intereses', 'interes ganado', 'devolucion', 'reembolso', 'cashback', 'reintegro'],
+};
+const DEFAULT_RULES = Object.entries(RULE_GROUPS).flatMap(([cat, kws]) => kws.map(kw => ({ kw, cat })));
+
+// Quita prefijos de pasarelas de pago para quedarse con el nombre real del comercio:
+// "Mercadopago *laterner" → "laterner" · "Google *clash royale" → "clash royale" · "Ks* betano" → "betano"
+function cleanMerchant(desc) {
+  let s = norm(desc);
+  for (let i = 0; i < 2; i++) {
+    s = s.replace(/^(mercado ?pago|merpago|mercpago|mpago|mp|google|apple\.com\/bill|paypal|ks|pr|dl|sq|sp|pago online|dlocal|tbk|transbank|payu|flow|khipu)\s*\*+\s*/, '');
+  }
+  return s.replace(/\*/g, ' ').replace(/\b\d{3,}\b/g, ' ').replace(/^[^a-z0-9ñ]+|[^a-z0-9ñ]+$/g, '').replace(/\s+/g, ' ').trim();
+}
+// ¿La palabra clave aparece al inicio de alguna palabra del texto?
+function ruleMatches(text, kw) {
+  const k = norm(kw);
+  if (!k) return false;
+  for (let i = text.indexOf(k); i >= 0; i = text.indexOf(k, i + 1)) {
+    if (i === 0 || !/[a-z0-9ñ]/.test(text[i - 1])) return true;
+  }
+  return false;
+}
 
 /* ---------- Estado ---------- */
 let state;
 let storageOk = true;
 
 function freshState() {
-  return { version: 1, txns: [], cats: structuredClone(DEFAULT_CATS), rules: structuredClone(DEFAULT_RULES), monthlyBudget: 0, imports: [] };
+  return {
+    version: 1, txns: [], cats: structuredClone(DEFAULT_CATS),
+    rules: DEFAULT_RULES.map(r => ({ ...r, def: true })), rulesVersion: RULES_VERSION,
+    monthlyBudget: 0, imports: [],
+  };
 }
 function load() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      if (s && Array.isArray(s.txns) && Array.isArray(s.cats)) return { ...freshState(), ...s };
+      if (s && Array.isArray(s.txns) && Array.isArray(s.cats)) return upgradeRules({ ...freshState(), rulesVersion: 1, ...s });
     }
   } catch { storageOk = false; }
   return freshState();
+}
+// Trae las palabras conocidas nuevas a quienes ya usaban la app, y reclasifica lo que estaba en "Otros"
+function upgradeRules(s) {
+  if ((s.rulesVersion || 1) >= RULES_VERSION) return s;
+  const have = new Set(s.rules.map(r => norm(r.kw)));
+  const catIds = new Set(s.cats.map(c => c.id));
+  for (const r of DEFAULT_RULES) if (!have.has(norm(r.kw)) && catIds.has(r.cat)) s.rules.push({ ...r, def: true });
+  s.rulesVersion = RULES_VERSION;
+  const prev = state; state = s;   // categorize() usa el estado global
+  for (const t of s.txns) if (t.cat === 'otros' || t.cat === 'otros_ing') t.cat = categorize(t.desc, t.type, t.extra || '');
+  state = prev;
+  return s;
 }
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); storageOk = true; }
@@ -231,13 +293,16 @@ function save() {
 const catById = id => state.cats.find(c => c.id === id) || { id, name: 'Sin categoría', emoji: '❔', color: '#999', type: 'gasto', optional: false, budget: 0 };
 const catsOf = type => state.cats.filter(c => c.type === type);
 
-function categorize(desc, type) {
-  const d = norm(desc);
+// extra: el resto de la fila de la cartola (ej. "Transferencia enviada", "Rentabilidad"), que también ayuda a clasificar
+function categorize(desc, type, extra = '') {
+  const d = [cleanMerchant(desc), norm(desc), norm(extra)].filter(Boolean).join(' | ');
   if (d) {
-    const rules = [...state.rules].sort((a, b) => b.kw.length - a.kw.length);
+    // Primero las reglas propias (las que creaste tú), después las palabras conocidas; las más largas primero
+    const own = new Set(state.rules.filter(r => !r.def).map(r => r.kw));
+    const rules = [...state.rules].sort((a, b) => (own.has(b.kw) - own.has(a.kw)) || (b.kw.length - a.kw.length));
     for (const r of rules) {
       const c = state.cats.find(x => x.id === r.cat);
-      if (c && c.type === type && d.includes(norm(r.kw))) return r.cat;
+      if (c && c.type === type && ruleMatches(d, r.kw)) return r.cat;
     }
   }
   return type === 'ingreso' ? (catsOf('ingreso').find(c => c.id === 'otros_ing') || catsOf('ingreso')[0])?.id
@@ -490,6 +555,11 @@ function renderInicio() {
   $('#heroLabel').textContent = `Gastado en ${MONTHS[+currentMonth.slice(5) - 1]}`;
   $('#heroSpent').textContent = money(spent);
 
+  // Tarjeta "Organiza tus gastos": solo si hay gastos en "Otros gastos"
+  const pending = organizeCount();
+  $('#organizePromo').hidden = !pending;
+  if (pending) $('#organizeTitle').textContent = `Tienes ${pending} ${pending === 1 ? 'gasto' : 'gastos'} en "Otros"`;
+
   // Tarjeta "Importa tu cartola": se oculta al importar por primera vez (o si la cierras)
   let importHidden = false;
   try { importHidden = localStorage.getItem(IMPORT_PROMO_KEY) === '1'; } catch {}
@@ -567,7 +637,7 @@ function renderInicio() {
     const sub = c.budget > 0
       ? `<span class="${over ? 'over' : ''}">${Math.round(v / c.budget * 100)}% de ${money(c.budget)}</span>`
       : `<span>${Math.round(v / spent * 100)}% del total</span>`;
-    return `<div class="catrow" style="--c:${esc(c.color)}">
+    return `<div class="catrow tappable" data-cat="${esc(id)}" style="--c:${esc(c.color)}">
       ${bubble(c)}
       <div class="grow">
         <div class="top"><span>${esc(c.name)}${c.optional ? ' <span class="star">★</span>' : ''}</span><span>${money(v)}</span></div>
@@ -623,6 +693,33 @@ function renderMovs() {
 
 /* ---------- Análisis ---------- */
 let donutSel = null;   // categoría destacada en el gráfico de Análisis
+
+// Lista de gastos de una categoría en el mes (se muestra al tocarla en el gráfico)
+function catDetail(catId) {
+  const c = catById(catId);
+  const list = txnsOfMonth(currentMonth).filter(t => t.type === 'gasto' && t.cat === catId)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
+  const total = list.reduce((a, t) => a + t.amount, 0);
+  const dayName = s => new Date(s + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+  // Comercios donde más gastaste dentro de la categoría
+  const byM = new Map();
+  for (const t of list) { const k = t.desc || c.name; byM.set(k, (byM.get(k) || 0) + t.amount); }
+  const top = [...byM.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  return `<div class="cat-detail" style="--c:${esc(c.color)}">
+    <div class="cd-head">
+      <div class="grow"><b>${esc(c.emoji)} ${esc(c.name)}</b><span>${list.length} ${list.length === 1 ? 'gasto' : 'gastos'} · ${money(total)}</span></div>
+      <button type="button" class="x-btn" data-cat="${esc(catId)}" aria-label="Cerrar detalle">✕</button>
+    </div>
+    ${top.length > 1 ? `<div class="cd-top">Donde más gastaste: ${top.map(([k, v]) => `<b>${esc(k.slice(0, 22))}</b> ${money(v)}`).join(' · ')}</div>` : ''}
+    ${catId === otrosId() && list.length ? `<button type="button" class="btn small primary block" data-open-organize style="margin:6px 0 8px">🗂️ Organizar estos gastos</button>` : ''}
+    ${list.map(t => `<button type="button" class="wd-txn" data-txn="${esc(t.id)}">
+        <span class="wd-day">${esc(dayName(t.date))}</span>
+        <span class="wd-desc">${esc(t.desc || c.name)}${t.qty > 1 ? ` <small>${t.qty} × ${money(t.unit)}</small>` : ''}</span>
+        <span class="wd-val">${money(t.amount)}</span>
+      </button>`).join('')}
+    <p class="muted small" style="margin:8px 0 0;text-align:center">Toca un gasto para editarlo o cambiarle la categoría.</p>
+  </div>`;
+}
 function renderAnalisis() {
   const by = spentByCat(currentMonth);
   const rows = Object.entries(by).sort((a, b) => b[1] - a[1]);
@@ -668,7 +765,8 @@ function renderAnalisis() {
           <span class="lg-pct" style="color:${esc(c.color)}">${pctTxt(pct)}</span>
           <span class="lg-bar"><span style="width:${pct}%;background:${esc(c.color)}"></span></span>
         </button>`;
-      }).join('')}</div>`;
+      }).join('')}</div>
+      ${donutSel ? catDetail(donutSel) : ''}`;
   }
 
   renderWeekBars();
@@ -732,10 +830,14 @@ function renderAjustes() {
   }).join('');
 
   // Reglas: contraídas por defecto y agrupadas por categoría como etiquetas compactas
-  const n = state.rules.length;
-  $('#rulesSummaryText').textContent = n ? `Ver las ${n} reglas` : 'Sin reglas todavía';
+  // Solo tus reglas; las palabras conocidas de Lukas funcionan solas y no se listan
+  const mine = state.rules.filter(r => !r.def);
+  const known = state.rules.length - mine.length;
+  const n = mine.length;
+  $('#rulesSummaryText').textContent = n ? `Ver tus ${n} ${n === 1 ? 'regla' : 'reglas'}` : 'Aún no creas reglas';
+  $('#rulesKnown').textContent = `Además, Lukas reconoce ${known} comercios y servicios conocidos por su cuenta.`;
   const groups = state.cats
-    .map(c => ({ c, kws: state.rules.filter(r => r.cat === c.id).map(r => r.kw).sort((a, b) => a.localeCompare(b)) }))
+    .map(c => ({ c, kws: mine.filter(r => r.cat === c.id).map(r => r.kw).sort((a, b) => a.localeCompare(b)) }))
     .filter(g => g.kws.length);
   $('#ruleList').innerHTML = groups.length ? groups.map(g => `
     <div class="rule-group">
@@ -798,9 +900,71 @@ function addRule(kw, cat, applyExisting) {
   let n = 0;
   if (applyExisting) {
     const type = catById(cat).type;
-    for (const t of state.txns) if (t.type === type && t.cat !== cat && norm(t.desc).includes(kw)) { t.cat = cat; n++; }
+    for (const t of state.txns) {
+      const text = [cleanMerchant(t.desc), norm(t.desc), norm(t.extra || '')].join(' | ');
+      if (t.type === type && t.cat !== cat && ruleMatches(text, kw)) { t.cat = cat; n++; }
+    }
   }
   return n;
+}
+
+/* ---------- Asistente "Organizar gastos" ----------
+   Agrupa los gastos que quedaron en "Otros gastos" por comercio. Al elegir una categoría
+   se crea una regla con el nombre del comercio: se aplica a todos y a las próximas cartolas. */
+const otrosId = () => (catsOf('gasto').find(c => c.id === 'otros') || {}).id;
+function unsortedGroups() {
+  const groups = new Map();
+  for (const t of state.txns) {
+    if (t.type !== 'gasto' || t.cat !== otrosId()) continue;
+    const key = cleanMerchant(t.desc) || norm(t.extra || '') || '(sin descripción)';
+    const g = groups.get(key) || { key, label: t.desc || key, n: 0, total: 0 };
+    g.n++; g.total += t.amount;
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort((a, b) => b.total - a.total);
+}
+function renderOrganize() {
+  const groups = unsortedGroups().filter(g => !orgSkipped.has(g.key));
+  const cats = catsOf('gasto').filter(c => c.id !== otrosId());
+  $('#orgCount').textContent = groups.length
+    ? `${groups.reduce((a, g) => a + g.n, 0)} gastos de ${groups.length} comercios sin categoría`
+    : '';
+  $('#orgList').innerHTML = groups.length ? groups.slice(0, 40).map(g => `
+    <div class="org-item" data-key="${esc(g.key)}">
+      <div class="org-head">
+        <div class="grow"><b>${esc(g.label)}</b><span>${g.n} ${g.n === 1 ? 'gasto' : 'gastos'} · ${money(g.total)}${isGenericKey(g.key) ? ' · sin nombre de comercio (no se recordará)' : ''}</span></div>
+        <button type="button" class="x-btn" data-skip="${esc(g.key)}" aria-label="Dejar en Otros">✕</button>
+      </div>
+      <div class="org-cats">${cats.map(c => `<button type="button" data-cat="${esc(c.id)}">${esc(c.emoji)} ${esc(c.name)}</button>`).join('')}</div>
+      ${isGenericKey(g.key) && g.n > 1 ? `<button type="button" class="btn small block" data-one-by-one style="margin-top:8px">Ver uno por uno</button>` : ''}
+    </div>`).join('')
+    : `<div class="empty"><span class="big">🎉</span>¡Todo organizado! No quedan gastos en "Otros".</div>`;
+}
+let orgSkipped = new Set();   // comercios que decidiste dejar en "Otros" (solo por esta vez)
+function openOrganize() {
+  orgSkipped = new Set();
+  renderOrganize();
+  $('#organizeDialog').showModal();
+}
+const isGenericKey = key => /^(pago|pagos|compra|compras|cargo|abono|transferencia|transferencia enviada|pago online|pago qr|pos|debito|credito|giro|otros?|\(sin descripcion\))$/.test(norm(key)) || key.length < 3;
+function organizeCount() { return unsortedGroups().reduce((a, g) => a + g.n, 0); }
+function organizeAssign(key, cat) {
+  const c = catById(cat);
+  let n;
+  // Si el grupo tiene nombre de comercio, se recuerda como regla; si no (o es una palabra genérica
+  // como "Pago"), solo se cambian esos gastos, para no clasificar mal lo que venga después
+  const generic = isGenericKey(key);
+  const byName = !generic && state.txns.some(t => t.type === 'gasto' && t.cat === otrosId() && cleanMerchant(t.desc) === key);
+  if (byName) n = addRule(key, cat, true);
+  else {
+    n = 0;
+    for (const t of state.txns) if (t.type === 'gasto' && t.cat === otrosId() && (cleanMerchant(t.desc) || norm(t.extra || '') || '(sin descripción)') === key) { t.cat = cat; n++; }
+  }
+  save();
+  const el = document.querySelector(`.org-item[data-key="${CSS.escape(key)}"]`);
+  if (el) el.classList.add('done');
+  setTimeout(() => { renderOrganize(); render(); }, 250);
+  toast(`${c.emoji} ${n} ${n === 1 ? 'gasto' : 'gastos'} → ${c.name}${byName ? ' · lo recordaré' : ''}`);
 }
 
 /* ---------- Cantidad (multiplicador) ---------- */
@@ -1330,6 +1494,10 @@ function buildImport() {
       desc = r.map(c => String(c ?? '').trim()).find((c, i) => !skip.has(i) && c.length > 2 && /[a-záéíóúñ]/i.test(c)
         && !/^(clp|usd)$/i.test(c) && isNaN(parseAmount(c)) && !parseDate(c)) || '';
     }
+    // Resto del texto de la fila (ej. "Pago", "Transferencia enviada"): ayuda a clasificar
+    const extra = r.map(c => String(c ?? '').trim())
+      .filter((c, i) => i !== m.desc && c && /[a-záéíóúñ]/i.test(c) && isNaN(parseAmount(c)) && !parseDate(c) && !/^(clp|usd|cargo|abono|c|a|d)$/i.test(c))
+      .join(' ').slice(0, 80);
     // Filas que no son movimientos: saldos, totales y datos del titular (RUT, cuenta)
     const rowText = norm(r.join(' '));
     if (/saldo (anterior|inicial|final|al |disponible|contable)|^(saldo|total|sub ?total|resumen)\b/.test(norm(desc))
@@ -1341,7 +1509,7 @@ function buildImport() {
       if (amount >= BIG_AMOUNT) { bigSkipped.push({ date, desc, amount }); if (skipBig) return; }
       const base = `${date}|${type}|${amount}|${norm(desc)}`;
       seen[base] = (seen[base] || 0) + 1;
-      out.push({ date, type, amount, desc, cat: categorize(desc, type), key: `${base}|${seen[base]}` });
+      out.push({ date, type, amount, desc, extra, cat: categorize(desc, type, extra), key: `${base}|${seen[base]}` });
     };
     if (m.cargo >= 0) { const v = parseAmount(r[m.cargo]); if (v) push('gasto', v); }
     if (m.abono >= 0) { const v = parseAmount(r[m.abono]); if (v) push('ingreso', v); }
@@ -1772,8 +1940,39 @@ function bind() {
     openWeek = openWeek === wk.dataset.week ? null : wk.dataset.week;
     renderWeekBars();
   });
-  // Gráfico de porcentajes: tocar una categoría (sección o fila) la destaca; tocarla de nuevo vuelve al total
+  // Organizar gastos
+  document.addEventListener('click', e => { if (e.target.closest('[data-open-organize]')) openOrganize(); });
+  $('#orgClose').addEventListener('click', () => $('#organizeDialog').close());
+  $('#orgList').addEventListener('click', e => {
+    const item = e.target.closest('.org-item'); if (!item) return;
+    if (e.target.closest('[data-one-by-one]')) {
+      // Abre el detalle de "Otros gastos" en Análisis, para clasificarlos uno a uno
+      $('#organizeDialog').close();
+      const latest = state.txns.filter(t => t.type === 'gasto' && t.cat === otrosId()).map(t => t.date).sort().pop();
+      if (latest) currentMonth = monthOf(latest);
+      donutSel = otrosId();
+      showView('analisis');
+      setTimeout(() => $('#donut').scrollIntoView({ block: 'start', behavior: 'smooth' }), 100);
+      return;
+    }
+    const skip = e.target.closest('[data-skip]');
+    if (skip) { orgSkipped.add(item.dataset.key); item.classList.add('done'); setTimeout(renderOrganize, 250); return; }
+    const b = e.target.closest('[data-cat]');
+    if (b) organizeAssign(item.dataset.key, b.dataset.cat);
+  });
+  // Inicio → tocar una categoría abre su detalle en Análisis
+  $('#catBars').addEventListener('click', e => {
+    const row = e.target.closest('[data-cat]'); if (!row) return;
+    donutSel = row.dataset.cat;
+    showView('analisis');
+    setTimeout(() => $('#donut').scrollIntoView({ block: 'start', behavior: 'smooth' }), 100);
+  });
+  // Gráfico de porcentajes: tocar una categoría (sección o fila) la destaca; tocarla de nuevo vuelve al total.
+  // Tocar un gasto del detalle lo abre para editarlo.
   $('#donut').addEventListener('click', e => {
+    const tx = e.target.closest('[data-txn]');
+    if (tx) { openTxn(tx.dataset.txn); return; }
+    if (e.target.closest('[data-open-organize]')) return;
     const t = e.target.closest('[data-cat]');
     donutSel = t && t.dataset.cat !== donutSel ? t.dataset.cat : null;
     renderAnalisis();
