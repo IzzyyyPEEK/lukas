@@ -11,8 +11,11 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json, en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.16.1';
+const APP_VERSION = '1.16.2';
 const CHANGELOG = [
+  { v: '1.16.2', date: '2026-12-01', items: [
+    'Al agregar un movimiento nuevo, la fecha siempre parte en el día de hoy',
+  ] },
   { v: '1.16.1', date: '2026-12-01', items: [
     'Arreglo: el aviso "Hay una nueva versión" ya no se queda pegado después de actualizar',
     'Al actualizar, Lukas descarga de verdad los archivos nuevos',
@@ -758,7 +761,7 @@ function openTxn(id) {
   $('#txnQty').value = t?.qty > 1 ? t.qty : 1;
   updateQty();
   $('#txnDesc').value = t ? t.desc : '';
-  $('#txnDate').value = t ? t.date : (dayFilter || (monthOf(todayISO()) === currentMonth ? todayISO() : currentMonth + '-01'));
+  $('#txnDate').value = t ? t.date : todayISO();   // movimiento nuevo: siempre con la fecha de hoy
   $('#txnLearn').checked = false;
   delete $('#txnLearnKw').dataset.touched;
   $('#txnDelete').hidden = !t;
@@ -1676,7 +1679,6 @@ function bind() {
     txnType = 'ingreso';
     txnCat = catsOf('ingreso').some(c => c.id === 'sueldo') ? 'sueldo' : null;
     fillCatGrid();
-    if (monthOf(todayISO()) !== currentMonth) $('#txnDate').value = currentMonth + '-01';
   });
   const pickerStep = n => {
     if (pickerMode === 'months') pickerYear += n;
