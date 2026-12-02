@@ -1,1 +1,8 @@
-{ "version": "1.16.2" }
+{
+  "version": "1.17.0",
+  "notes": [
+    "Cuando hay una actualización, aparece arriba de todo en Ajustes",
+    "Puedes ver qué trae la versión nueva antes de actualizar",
+    "Al agregar un movimiento nuevo, la fecha siempre parte en el día de hoy"
+  ]
+}

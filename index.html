@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <!-- El "?v=" debe ser igual a APP_VERSION: obliga a cargar los archivos nuevos en cada versión -->
-  <link rel="stylesheet" href="styles.css?v=1.16.2">
+  <link rel="stylesheet" href="styles.css?v=1.17.0">
   <script>
     // Aplica el tema guardado antes de pintar, para evitar un parpadeo
     try { const t = localStorage.getItem('lukas:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
@@ -187,6 +187,20 @@
 
     <!-- AJUSTES -->
     <section class="view" id="view-ajustes" hidden>
+      <!-- Aparece arriba de todo solo cuando hay una versión nueva -->
+      <div class="card update-card" id="updateCard" hidden>
+        <div class="uc-head">
+          <div class="uc-ico">✨</div>
+          <div class="grow">
+            <h3 style="margin:0">Actualización disponible</h3>
+            <span class="muted small">Versión <b id="ucVersion"></b> · tienes la <span id="ucCurrent"></span></span>
+          </div>
+        </div>
+        <ul class="uc-notes" id="ucNotes" hidden></ul>
+        <button class="btn primary block" data-apply-update>Actualizar ahora</button>
+        <p class="muted small" style="margin:8px 0 0;text-align:center">Tus datos no se tocan al actualizar.</p>
+      </div>
+
       <div class="card" id="profileCard">
         <h3>Tu nombre o alias</h3>
         <p class="muted small" style="margin:-4px 0 10px">Aparece arriba en lugar de "Lukas". Déjalo vacío para volver a "Lukas".</p>
@@ -461,6 +475,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.16.2"></script>
+  <script src="app.js?v=1.17.0"></script>
 </body>
 </html>

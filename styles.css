@@ -608,6 +608,15 @@ dialog form > .actions {
 
 .copyright { margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--border); text-align: center; font-size: 12px; color: var(--muted); line-height: 1.5; }
 
+/* ---------- Tarjeta "Actualización disponible" (arriba en Ajustes) ---------- */
+.update-card { border: 2px solid var(--tip); background: var(--tip-soft); }
+.uc-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.uc-head .grow { min-width: 0; }
+.uc-head h3 { color: var(--tip); }
+.uc-ico { width: 44px; height: 44px; border-radius: 14px; flex: none; display: grid; place-items: center; font-size: 22px; background: var(--surface); }
+.uc-notes { margin: 0 0 14px; padding-left: 20px; font-size: 14px; color: var(--text); }
+.uc-notes li { margin-bottom: 4px; }
+
 /* ---------- Privacidad ---------- */
 .privacy-card { background: var(--good-soft); border-color: transparent; }
 .privacy-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; color: var(--good); }

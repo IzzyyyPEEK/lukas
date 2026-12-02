@@ -9,11 +9,13 @@
 /* ---------- Versión ----------
    Al publicar una versión nueva:
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
-   2) pon el mismo número en version.json, en CACHE dentro de sw.js
+   2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.16.2';
+const APP_VERSION = '1.17.0';
 const CHANGELOG = [
-  { v: '1.16.2', date: '2026-12-01', items: [
+  { v: '1.17.0', date: '2026-12-01', items: [
+    'Cuando hay una actualización, aparece arriba de todo en Ajustes',
+    'Puedes ver qué trae la versión nueva antes de actualizar',
     'Al agregar un movimiento nuevo, la fecha siempre parte en el día de hoy',
   ] },
   { v: '1.16.1', date: '2026-12-01', items: [
@@ -1382,12 +1384,19 @@ async function checkForUpdate(manual) {
   if (manual) setUpdateStatus('ok', 'Buscando…');
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
-    const { version } = await r.json();
+    const { version, notes } = await r.json();
     if (version && cmpVer(version, APP_VERSION) > 0) {
       latestVersion = version;
       $('#bannerVersion').textContent = version;
       $('#updateBanner').hidden = false;
       setUpdateStatus('new', `<span>Nueva versión ${esc(version)} disponible</span><button class="btn small primary" data-apply-update>Actualizar</button>`);
+      // Tarjeta arriba de todo en Ajustes, con lo que trae la versión nueva
+      $('#ucVersion').textContent = version;
+      $('#ucCurrent').textContent = APP_VERSION;
+      const list = Array.isArray(notes) ? notes.filter(n => typeof n === 'string').slice(0, 8) : [];
+      $('#ucNotes').innerHTML = list.map(n => `<li>${esc(n)}</li>`).join('');
+      $('#ucNotes').hidden = !list.length;
+      $('#updateCard').hidden = false;
     } else if (manual) {
       setUpdateStatus('ok', `✓ Tienes la última versión (${APP_VERSION})`);
     }
@@ -1731,6 +1740,7 @@ function bind() {
   $('#checkUpdate').addEventListener('click', () => checkForUpdate(true));
   $('#bannerUpdate').addEventListener('click', applyUpdate);
   $('#updateStatus').addEventListener('click', e => { if (e.target.closest('[data-apply-update]')) applyUpdate(); });
+  $('#updateCard').addEventListener('click', e => { if (e.target.closest('[data-apply-update]')) applyUpdate(); });
   $('#newsClose').addEventListener('click', () => $('#newsDialog').close());
   $$('#themeSeg button').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.theme)));
   darkQuery.addEventListener?.('change', () => applyTheme(getTheme()));
