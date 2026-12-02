@@ -11,8 +11,11 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.22.1';
+const APP_VERSION = '1.22.2';
 const CHANGELOG = [
+  { v: '1.22.2', date: '2026-12-02', items: [
+    'iPhone: ya no hace zoom al tocar dos veces seguido un botón ni al tocar un campo',
+  ] },
   { v: '1.22.1', date: '2026-12-02', items: [
     'Toca "Disponible del mes" para ver de dónde viene el dinero: lo que entró, lo que salió y lo ahorrado',
     'Desde ahí puedes tocar cualquier movimiento para editar su monto',

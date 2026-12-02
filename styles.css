@@ -759,6 +759,11 @@ dialog form > .actions {
 .cf-actions #cfOk { margin-top: 6px; }
 .imp-row .btn.danger { padding: 4px 10px; }
 
+/* ---------- Sin zoom por doble toque ----------
+   "manipulation" deja desplazar y pellizcar, pero no hace zoom al tocar dos veces seguido un botón */
+html, body, button, a, label, input, select, textarea, .txn, .tool, .chip { touch-action: manipulation; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
 /* ---------- iPhone: evitar el zoom automático al tocar un campo ----------
    Safari en iPhone hace zoom si el texto de un campo mide menos de 16 px. */
 @supports (-webkit-touch-callout: none) {

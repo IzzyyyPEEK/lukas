@@ -1,8 +1,6 @@
 {
-  "version": "1.22.1",
+  "version": "1.22.2",
   "notes": [
-    "Toca \"Disponible del mes\" para ver de dónde viene el dinero: lo que entró, lo que salió y lo ahorrado",
-    "Desde ahí puedes editar el monto de cualquier movimiento o ajustar el disponible",
-    "Mejor compatibilidad con iPhone: sin zoom al escribir, ícono propio y respaldo por el menú de compartir"
+    "iPhone: ya no hace zoom al tocar dos veces seguido un botón ni al tocar un campo"
   ]
 }
