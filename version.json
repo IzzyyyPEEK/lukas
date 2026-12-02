@@ -1,6 +1,8 @@
 {
-  "version": "1.21.5",
+  "version": "1.22.0",
   "notes": [
-    "Al marcar \"Entre mis cuentas\", la opción de hacer lo mismo con los demás viene marcada y dice cuántos movimientos cambiará"
+    "Mejor compatibilidad con iPhone (iOS): sin zoom al escribir, ícono propio y nombre bajo el ícono",
+    "En iPhone, el respaldo se guarda con el menú de compartir (Archivos, AirDrop, WhatsApp…)",
+    "Al marcar \"Entre mis cuentas\", la opción de hacer lo mismo con los demás viene marcada y dice cuántos cambiará"
   ]
 }

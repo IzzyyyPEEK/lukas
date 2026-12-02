@@ -737,6 +737,12 @@ dialog form > .actions {
 .cf-actions #cfOk { margin-top: 6px; }
 .imp-row .btn.danger { padding: 4px 10px; }
 
+/* ---------- iPhone: evitar el zoom automático al tocar un campo ----------
+   Safari en iPhone hace zoom si el texto de un campo mide menos de 16 px. */
+@supports (-webkit-touch-callout: none) {
+  input[type=text], input[type=search], input[type=date], input:not([type]), select, textarea, input.inline { font-size: 16px !important; }
+}
+
 /* ---------- Privacidad ---------- */
 .privacy-card { background: var(--good-soft); border-color: transparent; }
 .privacy-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; color: var(--good); }

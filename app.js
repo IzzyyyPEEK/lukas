@@ -11,8 +11,13 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.21.5';
+const APP_VERSION = '1.22.0';
 const CHANGELOG = [
+  { v: '1.22.0', date: '2026-12-02', items: [
+    'Mejor compatibilidad con iPhone (iOS): sin zoom al escribir, ícono propio y nombre bajo el ícono',
+    'En iPhone, el respaldo y la exportación se guardan con el menú de compartir (Archivos, AirDrop, WhatsApp…)',
+    'Guía de instalación de iPhone actualizada, con aviso para no perder datos',
+  ] },
   { v: '1.21.5', date: '2026-12-02', items: [
     'Al marcar "Entre mis cuentas", la opción de hacer lo mismo con los demás viene marcada y dice cuántos movimientos cambiará',
   ] },
@@ -1833,7 +1838,16 @@ function deleteImport(id) {
 }
 
 /* ---------- Respaldo ---------- */
-function download(name, content, type) {
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function download(name, content, type) {
+  // En iPhone/iPad (sobre todo con la app instalada) las descargas fallan a menudo:
+  // se usa el menú de compartir → "Guardar en Archivos", AirDrop, WhatsApp, correo…
+  if (isIOS() && navigator.canShare) {
+    try {
+      const file = new File([content], name, { type });
+      if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
+    } catch (e) { if (e?.name === 'AbortError') return; }
+  }
   const url = URL.createObjectURL(new Blob([content], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.appendChild(a); a.click(); a.remove();
@@ -2055,11 +2069,11 @@ const BROWSERS = [
     `Confirma con ${k('Agregar')}.`,
   ] },
   { id: 'iphone', name: 'iPhone', letter: '', color: '#6b7280', steps: [
-    'Abre la dirección de Lukas en <b>Safari</b> (en iPhone funciona mejor con Safari).',
-    `Toca el botón Compartir ${k('□↑')} abajo al centro.`,
-    `Desliza hacia abajo y toca ${k('Agregar a pantalla de inicio')}.`,
+    'Abre la dirección de Lukas en <b>Safari</b> (también sirve Chrome o Edge en iPhone).',
+    `Toca el botón Compartir ${k('□↑')} (en Safari, abajo al centro; en Chrome, arriba a la derecha).`,
+    `Desliza hacia abajo y toca ${k('Agregar a pantalla de inicio')}. Deja activado ${k('Abrir como app web')} si aparece.`,
     `Toca ${k('Agregar')} arriba a la derecha.`,
-  ], tip: 'En iPhone los datos de Lukas quedan guardados en la app instalada, separados de Safari.' },
+  ], tip: '<b>Importante en iPhone:</b> instálala y úsala siempre desde el ícono. Si la usas solo en Safari, iPhone puede borrar sus datos cuando pasan unos días sin abrirla. La app instalada guarda sus datos aparte de Safari, así que lo que anotes en una no aparece en la otra.' },
 ];
 
 function detectBrowser() {

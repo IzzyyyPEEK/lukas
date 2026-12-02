@@ -1,11 +1,11 @@
 ﻿// Lukas — Copyright (c) 2026 Izzy. Todos los derechos reservados. Ver LICENSE.
 // Service worker: permite usar la app sin conexión.
 // Al cambiar archivos de la app, sube el número de versión.
-const CACHE = 'lukas-1.21.5';
+const CACHE = 'lukas-1.22.0';
 const CONFIG = 'lukasconfig';   // opciones que guarda la app (no empieza con "lukas-" para no borrarse)
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
-  './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
+  './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
 ];
 
 async function getConfig() {
