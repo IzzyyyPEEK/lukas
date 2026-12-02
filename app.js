@@ -11,8 +11,11 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.21.4';
+const APP_VERSION = '1.21.5';
 const CHANGELOG = [
+  { v: '1.21.5', date: '2026-12-02', items: [
+    'Al marcar "Entre mis cuentas", la opción de hacer lo mismo con los demás viene marcada y dice cuántos movimientos cambiará',
+  ] },
   { v: '1.21.4', date: '2026-12-02', items: [
     'Al marcar "Entre mis cuentas" puedes pedir que lo recuerde: se aplica a lo que ya tienes y a las próximas cartolas',
     'Las reglas "siempre entre mis cuentas" se ven y se borran en Ajustes → Mis cuentas',
@@ -998,7 +1001,7 @@ function openTxn(id) {
   $('#txnAccount').innerHTML = accountOptions(t ? accountOf(t) : (state.lastManualAccount && state.accounts.some(a => a.id === state.lastManualAccount) ? state.lastManualAccount : state.accounts[0].id), true);
   $('#txnInternalWrap').hidden = false;
   $('#txnInternal').checked = !!t?.internal;
-  $('#intLearn').checked = false;
+  $('#intLearn').checked = true;   // marcado por defecto: lo normal es querer lo mismo para los iguales
   delete $('#intLearnKw').dataset.touched;
   updateIntLearn();
   $('#txnGoal').innerHTML = goalOptions(t?.goalId && state.goals.some(g => g.id === t.goalId) ? t.goalId : '');
@@ -2389,7 +2392,16 @@ function updateIntLearn() {
   const desc = $('#txnDesc').value.trim();
   const show = $('#txnInternal').checked && !$('#txnInternalWrap').hidden && !!desc;
   $('#intLearnWrap').hidden = !show;
-  if (show && !$('#intLearnKw').dataset.touched) $('#intLearnKw').value = (cleanMerchant(desc) || norm(desc)).slice(0, 40);
+  if (!show) return;
+  if (!$('#intLearnKw').dataset.touched) $('#intLearnKw').value = (cleanMerchant(desc) || norm(desc)).slice(0, 40);
+  // Cuántos otros movimientos cambiarían con este texto
+  const kw = norm($('#intLearnKw').value);
+  const others = kw.length >= 3 ? state.txns.filter(t => t.id !== editing && !t.internal && !t.goalId && ruleMatches(txnText(t), kw)).length : 0;
+  $('#intLearnText').innerHTML = kw.length < 3
+    ? 'Escribe al menos 3 letras para recordarlo'
+    : others
+      ? `Hacer lo mismo con <b>otros ${others} ${others === 1 ? 'movimiento' : 'movimientos'}</b> que dicen «${esc(kw)}» (y con los que vengan)`
+      : `Recordarlo: lo que diga «${esc(kw)}» en próximas cartolas será entre mis cuentas`;
 }
 function goalPace(g) {
   const left = Math.max(0, g.target - goalSaved(g));
@@ -2517,7 +2529,7 @@ function bind() {
   // "Recordar … siempre es entre mis cuentas"
   $('#txnInternal').addEventListener('change', updateIntLearn);
   $('#txnDesc').addEventListener('input', updateIntLearn);
-  $('#intLearnKw').addEventListener('input', e => { e.target.dataset.touched = '1'; $('#intLearn').checked = true; });
+  $('#intLearnKw').addEventListener('input', e => { e.target.dataset.touched = '1'; $('#intLearn').checked = true; updateIntLearn(); });
   $('#intRules').addEventListener('click', e => {
     const b = e.target.closest('[data-int-rule]'); if (!b) return;
     state.internalRules = (state.internalRules || []).filter(r => r.kw !== b.dataset.intRule);

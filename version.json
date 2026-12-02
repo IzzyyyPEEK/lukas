@@ -1,9 +1,6 @@
 {
-  "version": "1.21.4",
+  "version": "1.21.5",
   "notes": [
-    "Al marcar \"Entre mis cuentas\" puedes pedir que lo recuerde para lo que ya tienes y las próximas cartolas",
-    "Al editar un gasto puedes marcarlo como \"Ahorro para una meta\"",
-    "Al editar un movimiento siempre puedes marcarlo como \"Entre mis cuentas\" y elegir su cuenta",
-    "Botón \"Borrar\" en cada cartola del historial, con ventana de confirmación"
+    "Al marcar \"Entre mis cuentas\", la opción de hacer lo mismo con los demás viene marcada y dice cuántos movimientos cambiará"
   ]
 }

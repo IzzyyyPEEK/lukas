@@ -722,6 +722,10 @@ dialog form > .actions {
 .acc-row .fill { background: var(--primary); }
 .txn.internal { opacity: .65; }
 .txn.saving .amt { color: var(--good); }
+.int-learn { background: var(--primary-soft); border-radius: 14px; padding: 12px 12px 4px; margin: -4px 0 14px; }
+.int-learn .check { margin-bottom: 8px; font-weight: 600; }
+.int-learn .int-kw { margin-bottom: 8px; }
+.int-learn .int-kw input { background: var(--surface); }
 .txn.internal .amt { text-decoration: line-through; text-decoration-thickness: 1px; }
 
 /* ---------- Confirmación de borrado ---------- */

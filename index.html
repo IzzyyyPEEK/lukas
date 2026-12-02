@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <!-- El "?v=" debe ser igual a APP_VERSION: obliga a cargar los archivos nuevos en cada versión -->
-  <link rel="stylesheet" href="styles.css?v=1.21.4">
+  <link rel="stylesheet" href="styles.css?v=1.21.5">
   <script>
     // Aplica el tema guardado antes de pintar, para evitar un parpadeo
     try { const t = localStorage.getItem('lukas:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
@@ -433,10 +433,15 @@
         <input type="checkbox" id="txnInternal">
         <span>🔄 Entre mis cuentas (no cuenta como gasto ni ingreso)</span>
       </label>
-      <label class="check" id="intLearnWrap" hidden>
-        <input type="checkbox" id="intLearn">
-        <span>Recordar: lo que contenga <input type="text" id="intLearnKw" class="inline"> siempre es entre mis cuentas</span>
-      </label>
+      <div class="int-learn" id="intLearnWrap" hidden>
+        <label class="check">
+          <input type="checkbox" id="intLearn" checked>
+          <span id="intLearnText">Hacer lo mismo con los demás</span>
+        </label>
+        <label class="int-kw">Que digan:
+          <input type="text" id="intLearnKw" autocomplete="off">
+        </label>
+      </div>
       <div class="row between actions">
         <button type="button" class="btn danger" id="txnDelete" hidden>Eliminar</button>
         <span class="spacer"></span>
@@ -643,6 +648,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.21.4"></script>
+  <script src="app.js?v=1.21.5"></script>
 </body>
 </html>
