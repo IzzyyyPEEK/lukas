@@ -1,8 +1,7 @@
 {
-  "version": "1.17.0",
+  "version": "1.18.0",
   "notes": [
-    "Cuando hay una actualización, aparece arriba de todo en Ajustes",
-    "Puedes ver qué trae la versión nueva antes de actualizar",
-    "Al agregar un movimiento nuevo, la fecha siempre parte en el día de hoy"
+    "Nuevo interruptor \"Actualizaciones automáticas\" en Ajustes → Acerca de",
+    "Si lo apagas, Lukas se queda en tu versión y solo se actualiza cuando tú lo decides"
   ]
 }

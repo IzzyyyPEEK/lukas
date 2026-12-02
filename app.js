@@ -11,8 +11,12 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.17.0';
+const APP_VERSION = '1.18.0';
 const CHANGELOG = [
+  { v: '1.18.0', date: '2026-12-01', items: [
+    'Nuevo interruptor "Actualizaciones automáticas" en Ajustes → Acerca de',
+    'Si lo apagas, Lukas se queda en tu versión y solo se actualiza cuando tú lo decides',
+  ] },
   { v: '1.17.0', date: '2026-12-01', items: [
     'Cuando hay una actualización, aparece arriba de todo en Ajustes',
     'Puedes ver qué trae la versión nueva antes de actualizar',
@@ -683,6 +687,7 @@ function renderAnalisis() {
 
 /* ---------- Ajustes ---------- */
 function renderAjustes() {
+  renderAutoUpdate();
   if (document.activeElement !== $('#profileName')) $('#profileName').value = state.profileName || '';
   renderAbout();
   updateInstallUI();
@@ -1405,8 +1410,42 @@ async function checkForUpdate(manual) {
   }
 }
 
+/* ---------- Actualizaciones automáticas (sí / no) ----------
+   La opción se guarda también en el almacenamiento del modo sin conexión ("lukasconfig"),
+   porque es el service worker quien decide si cargar archivos nuevos o quedarse con los instalados. */
+const AUTO_UPDATE_KEY = 'lukas:autoUpdate';
+const SW_CONFIG = 'lukasconfig';
+function isAutoUpdate() { try { return localStorage.getItem(AUTO_UPDATE_KEY) !== '0'; } catch { return true; } }
+async function writeSwConfig(patch) {
+  try {
+    const c = await caches.open(SW_CONFIG);
+    const old = await c.match('config').then(r => r ? r.json() : {}).catch(() => ({}));
+    await c.put('config', new Response(JSON.stringify({ ...old, ...patch }), { headers: { 'Content-Type': 'application/json' } }));
+  } catch {}
+}
+function renderAutoUpdate() {
+  const on = isAutoUpdate();
+  $('#autoUpdate').checked = on;
+  $('#autoUpdateHint').textContent = on
+    ? 'Lukas se actualiza sola cuando hay una versión nueva.'
+    : `Lukas se queda en la versión ${APP_VERSION}. Para actualizar, toca "Buscar actualizaciones".`;
+}
+async function setAutoUpdate(on) {
+  try { localStorage.setItem(AUTO_UPDATE_KEY, on ? '1' : '0'); } catch {}
+  await writeSwConfig({ autoUpdate: on });
+  renderAutoUpdate();
+  if (on) { toast('Actualizaciones automáticas activadas'); checkForUpdate(false); }
+  else {
+    toast(`Lukas se quedará en la versión ${APP_VERSION}`);
+    $('#updateBanner').hidden = true;   // sin avisos automáticos
+    $('#updateCard').hidden = true;
+  }
+}
+
 async function applyUpdate() {
   toast('Actualizando…');
+  // Permite que se instale la versión nueva aunque las automáticas estén apagadas (solo esta vez)
+  await writeSwConfig({ allowUpdate: true });
   try {
     // 1) Vuelve a descargar cada archivo saltándose el caché del navegador
     //    (GitHub Pages deja que el teléfono guarde copias hasta 10 minutos)
@@ -1423,6 +1462,7 @@ async function applyUpdate() {
       });
     }
   } catch {}
+  await writeSwConfig({ allowUpdate: false });   // el permiso era solo para esta vez
   // 3) Recarga pidiendo la versión nueva (tus datos no se tocan)
   const u = new URL(location.href);
   u.searchParams.set('v', latestVersion || Date.now());
@@ -1741,6 +1781,7 @@ function bind() {
   $('#bannerUpdate').addEventListener('click', applyUpdate);
   $('#updateStatus').addEventListener('click', e => { if (e.target.closest('[data-apply-update]')) applyUpdate(); });
   $('#updateCard').addEventListener('click', e => { if (e.target.closest('[data-apply-update]')) applyUpdate(); });
+  $('#autoUpdate').addEventListener('change', e => setAutoUpdate(e.target.checked));
   $('#newsClose').addEventListener('click', () => $('#newsDialog').close());
   $$('#themeSeg button').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.theme)));
   darkQuery.addEventListener?.('change', () => applyTheme(getTheme()));
@@ -1877,7 +1918,9 @@ state = load();
 bind();
 applyTheme(getTheme());
 updateInstallUI();
-if (navigator.onLine !== false) setTimeout(() => checkForUpdate(false), 1500);
+// Con las actualizaciones automáticas apagadas no se busca ni se avisa sola: solo con "Buscar actualizaciones"
+writeSwConfig({ autoUpdate: isAutoUpdate() });
+if (isAutoUpdate() && navigator.onLine !== false) setTimeout(() => checkForUpdate(false), 1500);
 let startView = 'inicio';
 try { startView = sessionStorage.getItem('mb:view') || 'inicio'; } catch {}
 showView(['inicio', 'movs', 'analisis', 'ajustes'].includes(startView) ? startView : 'inicio');
