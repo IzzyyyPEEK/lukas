@@ -9,7 +9,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Lukas</title>
   <meta name="description" content="Control personal de gastos">
-  <meta name="theme-color" content="#1f7a57">
+  <meta name="theme-color" content="#0f7a5c">
+  <style>
+    /* Pantalla de carga: va aquí (no en styles.css) para que aparezca al instante */
+    #splash {
+      position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(120% 90% at 50% 0%, #1cb07d 0%, #0f7a5c 55%, #0a4f45 100%);
+      color: #fff; font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      transition: opacity .45s ease, visibility .45s;
+    }
+    #splash.hide { opacity: 0; visibility: hidden; }
+    #splash svg { stroke: none; }
+    #splash .sp-logo { width: 96px; height: 96px; animation: sp-pop .6s cubic-bezier(.2,1.4,.4,1) both; filter: drop-shadow(0 10px 24px rgba(0,0,0,.25)); }
+    #splash .sp-name { margin-top: 18px; font-size: 34px; font-weight: 800; letter-spacing: -.03em; animation: sp-up .5s .15s ease-out both; }
+    #splash .sp-tag { margin-top: 4px; font-size: 15px; opacity: .85; animation: sp-up .5s .25s ease-out both; }
+    #splash .sp-bar { margin-top: 34px; width: 120px; height: 4px; border-radius: 99px; background: rgba(255,255,255,.22); overflow: hidden; animation: sp-up .5s .35s ease-out both; }
+    #splash .sp-bar span { display: block; height: 100%; width: 40%; border-radius: 99px; background: #fff; animation: sp-load 1s ease-in-out infinite; }
+    #splash .sp-foot { position: absolute; bottom: calc(28px + env(safe-area-inset-bottom)); font-size: 12px; opacity: .6; }
+    @keyframes sp-pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes sp-up { from { transform: translateY(10px); opacity: 0; } to { transform: none; } }
+    @keyframes sp-load { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+    @media (prefers-reduced-motion: reduce) { #splash * { animation: none !important; } }
+  </style>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -23,6 +44,25 @@
   </script>
 </head>
 <body>
+  <!-- Pantalla de carga -->
+  <div id="splash" aria-hidden="true">
+    <svg class="sp-logo" viewBox="0 0 512 512">
+      <rect width="512" height="512" rx="120" fill="rgba(255,255,255,.14)"/>
+      <rect x="96" y="150" width="320" height="230" rx="40" fill="#fff"/>
+      <rect x="96" y="150" width="320" height="64" rx="32" fill="#cfeadd"/>
+      <rect x="300" y="240" width="116" height="80" rx="24" fill="#0f7a5c"/>
+      <circle cx="340" cy="280" r="16" fill="#fff"/>
+    </svg>
+    <div class="sp-name">Lukas</div>
+    <div class="sp-tag">Tus lucas, bajo control</div>
+    <div class="sp-bar"><span></span></div>
+    <div class="sp-foot">© 2026 Izzy</div>
+  </div>
+  <script>
+    // Seguro: si algo falla al cargar, la pantalla de carga se quita sola a los 5 segundos
+    setTimeout(function () { var s = document.getElementById('splash'); if (s) s.classList.add('hide'); }, 5000);
+  </script>
+
   <header class="topbar">
     <div class="brand-wrap">
       <button class="home-btn" id="homeBtn" aria-label="Ir a Inicio">

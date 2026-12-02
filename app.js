@@ -10,8 +10,12 @@
    Al publicar una versión nueva:
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json y en CACHE dentro de sw.js. */
-const APP_VERSION = '1.15.0';
+const APP_VERSION = '1.16.0';
 const CHANGELOG = [
+  { v: '1.16.0', date: '2026-12-01', items: [
+    'Nueva pantalla de carga al abrir Lukas',
+    'El inicio desde el ícono del teléfono ahora es verde, igual que la pantalla de carga',
+  ] },
   { v: '1.15.0', date: '2026-12-01', items: [
     'Importa cartolas de cualquier banco: ahora también en PDF (incluso con contraseña)',
     'Reconoce más formatos de columnas, fechas y montos, y cartolas de tarjeta de crédito',
@@ -1592,8 +1596,8 @@ function applyTheme(t) {
   const root = document.documentElement;
   if (t === 'auto') delete root.dataset.theme; else root.dataset.theme = t;
   const dark = t === 'dark' || (t === 'auto' && darkQuery.matches);
-  // Color de la barra de estado del teléfono
-  $('meta[name="theme-color"]').setAttribute('content', dark ? '#0c1210' : '#f3f5f2');
+  // Color de la barra de estado del teléfono (verde mientras se ve la pantalla de carga)
+  if (!document.getElementById('splash')) $('meta[name="theme-color"]').setAttribute('content', dark ? '#0c1210' : '#f3f5f2');
   $$('#themeSeg button').forEach(b => b.classList.toggle('active', b.dataset.theme === t));
 }
 function setTheme(t) {
@@ -1843,12 +1847,27 @@ state = load();
 bind();
 applyTheme(getTheme());
 updateInstallUI();
-showNewsIfUpdated();
 if (navigator.onLine !== false) setTimeout(() => checkForUpdate(false), 1500);
 let startView = 'inicio';
 try { startView = sessionStorage.getItem('mb:view') || 'inicio'; } catch {}
 showView(['inicio', 'movs', 'analisis', 'ajustes'].includes(startView) ? startView : 'inicio');
-if (!storageOk) toast('⚠️ El almacenamiento no está disponible; los datos no se guardarán');
+
+// Pantalla de carga: se muestra al menos un instante y luego se desvanece.
+// Lo que abre ventanas (novedades, avisos) espera a que termine.
+const SPLASH_MIN_MS = 900;
+function hideSplash() {
+  const s = document.getElementById('splash');
+  const after = () => {
+    showNewsIfUpdated();
+    if (!storageOk) toast('⚠️ El almacenamiento no está disponible; los datos no se guardarán');
+  };
+  if (!s || s.classList.contains('hide')) { after(); return; }
+  setTimeout(() => {
+    s.classList.add('hide');
+    setTimeout(() => { s.remove(); applyTheme(getTheme()); after(); }, 450);
+  }, Math.max(0, SPLASH_MIN_MS - performance.now()));
+}
+hideSplash();
 
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
