@@ -44,7 +44,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <!-- El "?v=" debe ser igual a APP_VERSION: obliga a cargar los archivos nuevos en cada versión -->
-  <link rel="stylesheet" href="styles.css?v=1.22.0">
+  <link rel="stylesheet" href="styles.css?v=1.22.1">
   <script>
     // Aplica el tema guardado antes de pintar, para evitar un parpadeo
     try { const t = localStorage.getItem('lukas:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
@@ -510,6 +510,15 @@
     </form>
   </dialog>
 
+  <!-- Diálogo: de dónde viene el disponible del mes -->
+  <dialog id="availDialog">
+    <h3 id="avTitle">Disponible del mes</h3>
+    <div class="av-total" id="avTotal"></div>
+    <p class="muted small" style="margin:0 0 10px;text-align:center">Toca cada fila para ver sus movimientos.</p>
+    <div id="avBody"></div>
+    <button type="button" class="btn primary block" data-close-dialog style="margin-top:12px">Listo</button>
+  </dialog>
+
   <!-- Diálogo: confirmación para borrar (segundo toque) -->
   <dialog id="confirmDialog" class="confirm-dialog">
     <div class="cf-ico">🗑️</div>
@@ -654,6 +663,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.22.0"></script>
+  <script src="app.js?v=1.22.1"></script>
 </body>
 </html>

@@ -11,8 +11,14 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.22.1';
 const CHANGELOG = [
+  { v: '1.22.1', date: '2026-12-02', items: [
+    'Toca "Disponible del mes" para ver de dónde viene el dinero: lo que entró, lo que salió y lo ahorrado',
+    'Desde ahí puedes tocar cualquier movimiento para editar su monto',
+    'Botón "Ajustar el disponible" para que calce con lo que realmente tienes',
+    'El disponible ahora descuenta lo que apartaste como ahorro para tus metas',
+  ] },
   { v: '1.22.0', date: '2026-12-02', items: [
     'Mejor compatibilidad con iPhone (iOS): sin zoom al escribir, ícono propio y nombre bajo el ícono',
     'En iPhone, el respaldo y la exportación se guardan con el menú de compartir (Archivos, AirDrop, WhatsApp…)',
@@ -657,13 +663,17 @@ function renderInicio() {
   try { importHidden = localStorage.getItem(IMPORT_PROMO_KEY) === '1'; } catch {}
   $('#importPromo').hidden = importHidden || state.txns.some(t => t.src === 'import');
 
-  // Disponible del mes: lo que te entró (sueldo y otros ingresos) menos lo gastado
-  const left = income - spent;
-  $('#incomeCard').innerHTML = income > 0 ? `
-      <span>Disponible del mes</span>
+  // Disponible del mes: lo que te entró (sueldo y otros ingresos) menos lo gastado y lo ahorrado para metas
+  const left = availableOf(currentMonth);
+  const hasData = income > 0 || availAdjust(currentMonth) !== 0;
+  $('#incomeCard').classList.toggle('tappable', hasData);
+  $('#incomeCard').innerHTML = hasData ? `
+      <span>Disponible del mes <small class="see-more">Ver de dónde ›</small></span>
       <strong class="${left >= 0 ? 'pos' : 'neg'}">${money(left)}</strong>
-      <div class="track"><div class="fill ${left < 0 ? 'over' : ''}" style="width:${left < 0 ? 100 : left / income * 100}%"></div></div>
-      <em>${left >= 0 ? `Queda el ${Math.floor(left / income * 100)}% de los ${money(income)} que te entraron` : `Gastaste ${money(-left)} más de lo que te entró`}</em>`
+      <div class="track"><div class="fill ${left < 0 ? 'over' : ''}" style="width:${left < 0 ? 100 : income ? Math.min(100, left / income * 100) : 100}%"></div></div>
+      <em>${left < 0 ? `Gastaste ${money(-left)} más de lo que te entró`
+        : income ? `Queda el ${Math.floor(Math.min(1, left / income) * 100)}% de los ${money(income)} que te entraron`
+        : 'Según tu ajuste manual'}</em>`
     : `
       <span>Disponible del mes</span>
       <strong>—</strong>
@@ -1206,6 +1216,7 @@ function saveTxn(e) {
   $('#txnDialog').close();
   if (monthOf(date) !== currentMonth) currentMonth = monthOf(date);
   render();
+  if ($('#availDialog').open) renderAvailable();   // si se editó desde el detalle del disponible
   toast(msg);
 }
 
@@ -2485,6 +2496,78 @@ async function remindDebt(d) {
   try { await navigator.clipboard.writeText(text); toast('📋 Mensaje copiado: pégalo en WhatsApp'); } catch { prompt('Copia este mensaje:', text); }
 }
 
+/* ---------- Detalle de "Disponible del mes": de dónde viene el dinero ---------- */
+const savedInMonth = mk => state.txns.filter(t => t.goalId && t.type === 'gasto' && monthOf(t.date) === mk).reduce((a, t) => a + t.amount, 0);
+// Ajuste manual del disponible (ej. saldo del mes anterior o efectivo no anotado): diferencia guardada por mes
+const availAdjust = mk => (state.availAdjust || {})[mk] || 0;
+function availableOf(mk) {
+  const { spent, income } = totals(mk);
+  return income - spent - savedInMonth(mk) + availAdjust(mk);
+}
+let availOpen = null;   // grupo desplegado en el detalle
+function renderAvailable() {
+  const mk = currentMonth;
+  const { spent, income } = totals(mk);
+  const saved = savedInMonth(mk);
+  const adj = availAdjust(mk);
+  const left = income - spent - saved + adj;
+  $('#avTitle').textContent = `Disponible de ${MONTHS[+mk.slice(5) - 1]}`;
+  $('#avTotal').innerHTML = `<b class="${left >= 0 ? 'pos' : 'neg'}">${money(left)}</b>`;
+  // Ingresos agrupados por origen (misma descripción) — así se ve "Sueldo", "Transferencias recibidas", etc.
+  const ins = txnsOfMonth(mk).filter(t => t.type === 'ingreso');
+  const groups = new Map();
+  for (const t of ins) {
+    const key = (cleanMerchant(t.desc) || norm(t.desc) || catById(t.cat).name).slice(0, 40);
+    const g = groups.get(key) || { key, label: t.desc || catById(t.cat).name, cat: catById(t.cat), total: 0, list: [] };
+    g.total += t.amount; g.list.push(t); groups.set(key, g);
+  }
+  const inRows = [...groups.values()].sort((a, b) => b.total - a.total);
+  const outRows = Object.entries(spentByCat(mk)).sort((a, b) => b[1] - a[1]);
+  const goalRows = state.goals.map(g => ({ g, v: state.txns.filter(t => t.goalId === g.id && monthOf(t.date) === mk).reduce((a, t) => a + t.amount, 0) })).filter(x => x.v);
+  const txRow = t => `<button type="button" class="wd-txn" data-txn="${esc(t.id)}"><span class="wd-day">${esc(shortDate(t.date))}</span><span class="wd-desc">${esc(t.desc || catById(t.cat).name)}</span><span class="wd-val">${money(t.amount)}</span></button>`;
+  const group = (id, ico, name, sub, amount, sign, list) => `
+    <div class="av-row ${availOpen === id ? 'open' : ''}">
+      <button type="button" class="av-head" data-av="${esc(id)}">
+        <span class="av-ico">${ico}</span>
+        <span class="grow"><b>${esc(name)}</b><span>${esc(sub)}</span></span>
+        <span class="av-amt ${sign === '+' ? 'pos' : ''}">${sign}${money(amount)}</span>
+      </button>
+      ${availOpen === id ? `<div class="av-list">${list.map(txRow).join('')}</div>` : ''}
+    </div>`;
+  $('#avBody').innerHTML = `
+    <div class="av-section"><div class="av-sec-head"><span>➕ Entró</span><b class="pos">${money(income)}</b></div>
+      ${inRows.length ? inRows.map(g => group('in:' + g.key, esc(g.cat.emoji), g.label, `${g.cat.name} · ${g.list.length} ${g.list.length === 1 ? 'movimiento' : 'movimientos'}`, g.total, '+', g.list)).join('') : '<p class="muted small">No hay ingresos este mes.</p>'}
+    </div>
+    <div class="av-section"><div class="av-sec-head"><span>➖ Salió</span><b class="neg">−${money(spent)}</b></div>
+      ${outRows.length ? outRows.map(([id, v]) => {
+        const c = catById(id); const list = txnsOfMonth(mk).filter(t => t.type === 'gasto' && t.cat === id).sort((a, b) => b.amount - a.amount);
+        return group('out:' + id, esc(c.emoji), c.name, `${list.length} ${list.length === 1 ? 'gasto' : 'gastos'} · ${Math.round(v / (spent || 1) * 100)}%`, v, '−', list);
+      }).join('') : '<p class="muted small">No hay gastos este mes.</p>'}
+    </div>
+    ${goalRows.length ? `<div class="av-section"><div class="av-sec-head"><span>🎯 Ahorrado</span><b>−${money(saved)}</b></div>
+      ${goalRows.map(({ g, v }) => group('goal:' + g.id, esc(g.emoji || '🎯'), g.name, 'Ahorro para tu meta', v, '−', state.txns.filter(t => t.goalId === g.id && monthOf(t.date) === mk))).join('')}</div>` : ''}
+    ${adj ? `<div class="av-section"><div class="av-sec-head"><span>✏️ Ajuste manual</span><b class="${adj > 0 ? 'pos' : 'neg'}">${adj > 0 ? '+' : '−'}${money(Math.abs(adj))}</b></div>
+      <p class="muted small" style="margin:4px 2px">Diferencia que ingresaste para que el disponible calce con lo que tienes. <button type="button" class="link" id="avAdjClear">Quitar ajuste</button></p></div>` : ''}
+    <div class="av-result">
+      <span>${money(income)} entraron − ${money(spent)} gastados${saved ? ` − ${money(saved)} ahorrados` : ''}${adj ? ` ${adj > 0 ? '+' : '−'} ${money(Math.abs(adj))} de ajuste` : ''}</span>
+      <b class="${left >= 0 ? 'pos' : 'neg'}">= ${money(left)} disponibles</b>
+    </div>
+    <button type="button" class="btn block" id="avAdjust" style="margin-top:10px">✏️ Ajustar el disponible</button>`;
+}
+function adjustAvailable() {
+  const mk = currentMonth;
+  const base = availableOf(mk) - availAdjust(mk);
+  const v = prompt(`¿Cuánto dinero tienes realmente disponible en ${MONTHS[+mk.slice(5) - 1]}?\n(Lukas calcula ${money(base)} con tus movimientos)`, String(Math.max(0, availableOf(mk))));
+  if (v === null) return;
+  const neg = /^\s*-/.test(v);
+  const real = (neg ? -1 : 1) * digits(v);
+  state.availAdjust = state.availAdjust || {};
+  if (real === base) delete state.availAdjust[mk]; else state.availAdjust[mk] = real - base;
+  save(); renderAvailable(); render();
+  toast(`✏️ Disponible ajustado a ${money(real)}`);
+}
+function openAvailable() { availOpen = null; renderAvailable(); $('#availDialog').showModal(); }
+
 /* ---------- Accesos en Inicio (Fijos / Metas / Deudas) ---------- */
 function renderTools() {
   $('#toolFixed').textContent = fixedSummary();
@@ -2721,8 +2804,17 @@ function bind() {
     showView('ajustes');
     setTimeout(() => { $('#profileCard').scrollIntoView({ block: 'center' }); $('#profileName').focus(); }, 150);
   });
+  // Detalle de "Disponible del mes"
+  $('#availDialog').addEventListener('click', e => {
+    const tx = e.target.closest('[data-txn]');
+    if (tx) { openTxn(tx.dataset.txn); return; }
+    const head = e.target.closest('[data-av]');
+    if (head) { availOpen = availOpen === head.dataset.av ? null : head.dataset.av; renderAvailable(); return; }
+    if (e.target.closest('#avAdjust')) { adjustAvailable(); return; }
+    if (e.target.closest('#avAdjClear')) { delete (state.availAdjust || {})[currentMonth]; save(); renderAvailable(); render(); toast('Ajuste quitado'); }
+  });
   $('#incomeCard').addEventListener('click', e => {
-    if (!e.target.closest('[data-add-income]')) return;
+    if (!e.target.closest('[data-add-income]')) { if ($('#incomeCard').classList.contains('tappable')) openAvailable(); return; }
     openTxn(null);
     txnType = 'ingreso';
     txnCat = catsOf('ingreso').some(c => c.id === 'sueldo') ? 'sueldo' : null;
@@ -2815,7 +2907,7 @@ function bind() {
   $('#txnDelete').addEventListener('click', () => {
     if (!confirm('¿Eliminar este movimiento?')) return;
     state.txns = state.txns.filter(t => t.id !== editing);
-    save(); $('#txnDialog').close(); render(); toast('Movimiento eliminado');
+    save(); $('#txnDialog').close(); render(); if ($('#availDialog').open) renderAvailable(); toast('Movimiento eliminado');
   });
   $$('#txnType button').forEach(b => b.addEventListener('click', () => { txnType = b.dataset.type; fillCatGrid(); }));
   $('#txnCats').addEventListener('click', e => {

@@ -728,6 +728,28 @@ dialog form > .actions {
 .int-learn .int-kw input { background: var(--surface); }
 .txn.internal .amt { text-decoration: line-through; text-decoration-thickness: 1px; }
 
+/* ---------- Detalle de "Disponible del mes" ---------- */
+#incomeCard.tappable { cursor: pointer; }
+#incomeCard.tappable:active { transform: scale(.99); }
+.see-more { float: right; color: var(--primary); font-weight: 700; font-size: 12px; }
+.av-total { text-align: center; font-size: 34px; font-weight: 800; letter-spacing: -.02em; margin: -6px 0 4px; }
+.av-total .pos, .av-result .pos, .av-sec-head .pos, .av-amt.pos { color: var(--good); }
+.av-total .neg, .av-result .neg, .av-sec-head .neg { color: var(--danger); }
+.av-section { margin-bottom: 14px; }
+.av-sec-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; font-size: 14px; padding: 6px 2px; border-bottom: 2px solid var(--border); margin-bottom: 4px; }
+.av-row + .av-row { border-top: 1px solid var(--border); }
+.av-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 2px; border: none; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.av-head:active { background: var(--surface-2); }
+.av-ico { width: 34px; height: 34px; border-radius: 10px; background: var(--surface-2); display: grid; place-items: center; font-size: 17px; flex: none; }
+.av-head .grow { min-width: 0; display: flex; flex-direction: column; }
+.av-head b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.av-head .grow span { font-size: 12px; color: var(--muted); }
+.av-amt { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.av-row.open .av-head { background: var(--surface-2); border-radius: 10px; }
+.av-list { padding: 2px 4px 8px 46px; }
+.av-result { background: var(--primary-soft); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.av-result b { font-size: 18px; }
+
 /* ---------- Confirmación de borrado ---------- */
 .confirm-dialog { text-align: center; }
 .cf-ico { font-size: 40px; margin-bottom: 4px; }

@@ -1,8 +1,8 @@
 {
-  "version": "1.22.0",
+  "version": "1.22.1",
   "notes": [
-    "Mejor compatibilidad con iPhone (iOS): sin zoom al escribir, ícono propio y nombre bajo el ícono",
-    "En iPhone, el respaldo se guarda con el menú de compartir (Archivos, AirDrop, WhatsApp…)",
-    "Al marcar \"Entre mis cuentas\", la opción de hacer lo mismo con los demás viene marcada y dice cuántos cambiará"
+    "Toca \"Disponible del mes\" para ver de dónde viene el dinero: lo que entró, lo que salió y lo ahorrado",
+    "Desde ahí puedes editar el monto de cualquier movimiento o ajustar el disponible",
+    "Mejor compatibilidad con iPhone: sin zoom al escribir, ícono propio y respaldo por el menú de compartir"
   ]
 }
