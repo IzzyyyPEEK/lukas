@@ -1,8 +1,9 @@
 {
-  "version": "1.19.1",
+  "version": "1.20.0",
   "notes": [
+    "Nuevo botón \"Sugerir a Lukas\": envía los comercios que organizaste para que Lukas los reconozca para todos",
     "Las transferencias que solo muestran el nombre de una persona ahora van a Transferencias",
-    "Se reclasifica sola lo que ya estaba en \"Otros\"",
-    "Incluye todo lo de la 1.19.0: más comercios reconocidos, asistente \"Organizar gastos\" y detalle al tocar la dona"
+    "Clasifica mucho mejor: reconoce cientos de comercios de Chile",
+    "Asistente \"Organizar gastos\" y detalle de gastos al tocar el gráfico"
   ]
 }

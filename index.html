@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <!-- El "?v=" debe ser igual a APP_VERSION: obliga a cargar los archivos nuevos en cada versión -->
-  <link rel="stylesheet" href="styles.css?v=1.19.1">
+  <link rel="stylesheet" href="styles.css?v=1.20.0">
   <script>
     // Aplica el tema guardado antes de pintar, para evitar un parpadeo
     try { const t = localStorage.getItem('lukas:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
@@ -276,7 +276,10 @@
         <h3>Reglas automáticas</h3>
         <p class="muted small">Si la descripción contiene la palabra, se asigna esa categoría al importar.</p>
         <p class="muted small" id="rulesKnown" style="margin-top:-6px"></p>
-        <button type="button" class="btn small block" data-open-organize style="margin-bottom:10px">🗂️ Organizar gastos sin categoría</button>
+        <div class="row" style="margin-bottom:10px">
+          <button type="button" class="btn small grow" data-open-organize>🗂️ Organizar gastos</button>
+          <button type="button" class="btn small grow" data-open-suggest>💡 Sugerir a Lukas</button>
+        </div>
         <div class="row">
           <input type="text" id="ruleKw" placeholder="Ej: uber">
           <select id="ruleCat"></select>
@@ -459,7 +462,24 @@
     <p class="muted small" style="margin:-8px 0 4px">Elige una categoría para cada comercio. Lukas la recordará para tus próximas cartolas.</p>
     <p class="small" style="margin:0 0 12px;font-weight:700" id="orgCount"></p>
     <div id="orgList"></div>
-    <button type="button" class="btn primary block" id="orgClose" style="margin-top:12px">Listo</button>
+    <button type="button" class="btn block" data-open-suggest style="margin-top:12px">💡 Sugerir a Lukas lo que organicé</button>
+    <button type="button" class="btn primary block" id="orgClose" style="margin-top:8px">Listo</button>
+  </dialog>
+
+  <!-- Diálogo: sugerir comercios a Lukas -->
+  <dialog id="suggestDialog">
+    <h3>💡 Sugerir a Lukas</h3>
+    <p class="muted small" style="margin:-8px 0 10px">Envía los comercios que organizaste para que Lukas los reconozca para todos en una próxima versión.</p>
+    <div class="suggest-privacy">🔒 Solo se envía el <b>nombre del comercio</b> y su <b>categoría</b>. Nunca montos, fechas ni nombres de personas.</div>
+    <div class="row between" style="margin:12px 0 6px">
+      <b class="small" id="sugCount"></b>
+      <button type="button" class="link" id="sugToggle">Marcar todo</button>
+    </div>
+    <div id="sugList"></div>
+    <div class="row" style="margin-top:12px">
+      <button type="button" class="btn grow" id="sugCancel">Cancelar</button>
+      <button type="button" class="btn primary grow" id="sugSend">Enviar</button>
+    </div>
   </dialog>
 
   <!-- Diálogo: elegir mes y año -->
@@ -503,6 +523,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.19.1"></script>
+  <script src="app.js?v=1.20.0"></script>
 </body>
 </html>

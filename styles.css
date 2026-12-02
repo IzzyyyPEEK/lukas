@@ -669,6 +669,16 @@ dialog form > .actions {
 }
 .org-cats button:active { border-color: var(--primary); background: var(--primary-soft); }
 
+/* ---------- Sugerir a Lukas ---------- */
+.suggest-privacy { background: var(--good-soft); color: var(--good); border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
+.sug-item { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--border); margin: 0; color: var(--text); font-weight: 500; }
+.sug-item:last-child { border-bottom: none; }
+.sug-item input { width: 20px; height: 20px; flex: none; accent-color: var(--primary); }
+.sug-item .grow { min-width: 0; display: flex; flex-direction: column; }
+.sug-item b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sug-item span { font-size: 12px; color: var(--muted); }
+.sug-item .sent { font-size: 11px; color: var(--good); font-weight: 700; flex: none; }
+
 /* ---------- Privacidad ---------- */
 .privacy-card { background: var(--good-soft); border-color: transparent; }
 .privacy-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; color: var(--good); }

@@ -11,8 +11,13 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.19.1';
+const APP_VERSION = '1.20.0';
 const CHANGELOG = [
+  { v: '1.20.0', date: '2026-12-02', items: [
+    'Nuevo botón "Sugerir a Lukas": envía los comercios que organizaste para que Lukas los reconozca para todos',
+    'Solo se envía el nombre del comercio y su categoría; nunca montos, fechas ni nombres de personas',
+    'Lukas ahora reconoce Rapaz como restaurante',
+  ] },
   { v: '1.19.1', date: '2026-12-02', items: [
     'Las transferencias que solo muestran el nombre de una persona ahora van a Transferencias',
     'Se reclasifica sola lo que ya estaba en "Otros"',
@@ -974,6 +979,61 @@ function openOrganize() {
   renderOrganize();
   $('#organizeDialog').showModal();
 }
+/* ---------- "Sugerir a Lukas" ----------
+   Arma una lista "comercio → categoría" con las reglas que creaste, para enviarla a quien mantiene Lukas
+   y que se agreguen a los comercios conocidos. Nunca incluye montos, fechas ni nombres de personas. */
+function suggestable() {
+  return state.rules
+    .filter(r => !r.def && !isGenericKey(r.kw) && !looksLikePerson(r.kw) && !/\d{4,}/.test(r.kw) && !isRut(r.kw))
+    .map(r => ({ kw: r.kw, cat: catById(r.cat), sent: !!r.sent }))
+    .filter(r => r.cat && r.cat.name !== 'Sin categoría')
+    .sort((a, b) => a.sent - b.sent || a.kw.localeCompare(b.kw));
+}
+function renderSuggest() {
+  const list = suggestable();
+  if (!list.length) {
+    $('#sugList').innerHTML = `<div class="empty"><span class="big">🗂️</span>Todavía no organizas comercios.<br>Usa <b>Organizar gastos</b> y después vuelve aquí.</div>`;
+    $('#sugCount').textContent = ''; $('#sugToggle').hidden = true; $('#sugSend').disabled = true;
+    return;
+  }
+  $('#sugToggle').hidden = false;
+  $('#sugList').innerHTML = list.map(r => `
+    <label class="sug-item">
+      <input type="checkbox" value="${esc(r.kw)}" ${r.sent ? '' : 'checked'}>
+      <span class="grow"><b>${esc(r.kw)}</b><span>${esc(r.cat.emoji)} ${esc(r.cat.name)}</span></span>
+      ${r.sent ? '<span class="sent">✓ enviada</span>' : ''}
+    </label>`).join('');
+  updateSuggestCount();
+}
+function updateSuggestCount() {
+  const n = $$('#sugList input:checked').length;
+  $('#sugCount').textContent = `${n} ${n === 1 ? 'comercio seleccionado' : 'comercios seleccionados'}`;
+  $('#sugSend').disabled = !n;
+}
+function openSuggest() { renderSuggest(); $('#suggestDialog').showModal(); }
+async function sendSuggest() {
+  const chosen = new Set($$('#sugList input:checked').map(i => i.value));
+  const rows = suggestable().filter(r => chosen.has(r.kw));
+  if (!rows.length) return;
+  const text = `💡 Sugerencias para Lukas (v${APP_VERSION})\n` +
+    rows.map(r => `• ${r.kw} → ${r.cat.name}`).join('\n') +
+    `\n\n(Solo comercios y categorías, sin montos ni datos personales.)`;
+  let shared = false;
+  try {
+    if (navigator.share) { await navigator.share({ title: 'Sugerencias para Lukas', text }); shared = true; }
+  } catch (err) { if (err?.name === 'AbortError') return; }   // se canceló el menú de compartir
+  if (!shared) {
+    try { await navigator.clipboard.writeText(text); toast('📋 Copiado: pégalo en WhatsApp o correo'); shared = true; }
+    catch { prompt('Copia este texto y envíalo:', text); shared = true; }
+  }
+  if (shared) {
+    for (const r of state.rules) if (chosen.has(r.kw) && !r.def) r.sent = true;
+    save();
+    $('#suggestDialog').close();
+    if (navigator.share) toast('¡Gracias! Así Lukas aprende para todos 🙌');
+  }
+}
+
 const isGenericKey = key => /^(pago|pagos|compra|compras|cargo|abono|transferencia|transferencia enviada|pago online|pago qr|pos|debito|credito|giro|otros?|\(sin descripcion\))$/.test(norm(key)) || key.length < 3;
 function organizeCount() { return unsortedGroups().reduce((a, g) => a + g.n, 0); }
 function organizeAssign(key, cat) {
@@ -1968,6 +2028,18 @@ function bind() {
     openWeek = openWeek === wk.dataset.week ? null : wk.dataset.week;
     renderWeekBars();
   });
+  // Sugerir a Lukas
+  document.addEventListener('click', e => { if (e.target.closest('[data-open-suggest]')) openSuggest(); });
+  $('#sugList').addEventListener('change', updateSuggestCount);
+  $('#sugToggle').addEventListener('click', () => {
+    const boxes = $$('#sugList input');
+    const all = boxes.every(b => b.checked);
+    boxes.forEach(b => { b.checked = !all; });
+    $('#sugToggle').textContent = all ? 'Marcar todo' : 'Desmarcar todo';
+    updateSuggestCount();
+  });
+  $('#sugCancel').addEventListener('click', () => $('#suggestDialog').close());
+  $('#sugSend').addEventListener('click', sendSuggest);
   // Organizar gastos
   document.addEventListener('click', e => { if (e.target.closest('[data-open-organize]')) openOrganize(); });
   $('#orgClose').addEventListener('click', () => $('#organizeDialog').close());
