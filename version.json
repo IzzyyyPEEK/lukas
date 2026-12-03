@@ -1,6 +1,8 @@
-{
-  "version": "1.22.2",
+﻿{
+  "version": "1.23.0",
   "notes": [
-    "iPhone: ya no hace zoom al tocar dos veces seguido un botón ni al tocar un campo"
+    "Gastos fijos: compras en cuotas con tarjeta (💳)",
+    "Muestra la cuota del mes, cuánto te queda y cuándo termina",
+    "Al pagar la última cuota queda como ✓ Terminada"
   ]
 }

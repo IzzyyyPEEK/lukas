@@ -11,8 +11,13 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.22.2';
+const APP_VERSION = '1.23.0';
 const CHANGELOG = [
+  { v: '1.23.0', date: '2026-12-03', items: [
+    'Gastos fijos: ahora puedes agregar compras en cuotas con tarjeta (💳)',
+    'Muestra la cuota del mes, cuánto te queda por pagar y cuándo termina; avanza sola cada mes',
+    'Al pagar la última cuota queda como ✓ Terminada y deja de sumar a tus fijos',
+  ] },
   { v: '1.22.2', date: '2026-12-02', items: [
     'iPhone: ya no hace zoom al tocar dos veces seguido un botón ni al tocar un campo',
   ] },
@@ -440,10 +445,11 @@ function computeInsights(mk) {
   // Próximos cobros de gastos fijos (de 3 días atrás a 3 días adelante, sin pago visto)
   if (isCurrent) {
     for (const f of state.fixed) {
-      if (fixedPaidThisMonth(f)) continue;
-      const next = fixedNextDate(f), n = daysUntil(next);
+      if (fixedPaidThisMonth(f) || !fixedActive(f)) continue;
+      const next = fixedNextDate(f); if (!next) continue;
+      const n = daysUntil(next);
       if (n < -3 || n > 3) continue;
-      out.push({ tone: n <= 1 ? 'warn' : 'tip', ico: '🔁', title: `${f.name}: ${n < 0 ? 'atrasado' : n === 0 ? 'se cobra hoy' : n === 1 ? 'se cobra mañana' : `se cobra en ${n} días`}`,
+      out.push({ tone: n <= 1 ? 'warn' : 'tip', ico: isCuota(f) ? '💳' : '🔁', title: `${f.name}${isCuota(f) ? ` (cuota ${cuotaNum(f)}/${f.total})` : ''}: ${n < 0 ? 'atrasado' : n === 0 ? 'se cobra hoy' : n === 1 ? 'se cobra mañana' : `se cobra en ${n} días`}`,
         text: `${money(f.amount)}${state.accounts.length > 1 ? ` desde ${accById(f.account || state.accounts[0].id).name}` : ''}. ${n < 0 ? 'Todavía no aparece el pago este mes.' : 'Asegúrate de tener saldo.'}` });
     }
     // Deudas a tu favor con más de 2 semanas
@@ -2336,10 +2342,35 @@ function fixedPaidThisMonth(f, mk = monthOf(todayISO())) {
 function fixedNextDate(f) {
   const today = todayISO(); const mk = monthOf(today);
   const dayIn = m => `${m}-${pad(Math.min(f.day, daysInMonth(m)))}`;
+  if (isCuota(f)) {   // cuotas: solo meses dentro del plan
+    if (cuotaActive(f, mk) && !fixedPaidThisMonth(f)) return dayIn(mk);
+    const next = shiftMonth(mk, 1);
+    return cuotaActive(f, next) ? dayIn(next) : null;
+  }
   if (!fixedPaidThisMonth(f) && dayIn(mk) >= today) return dayIn(mk);
   if (!fixedPaidThisMonth(f) && dayIn(mk) < today) return dayIn(mk);   // atrasado: el día ya pasó y no se ve el pago
   return dayIn(shiftMonth(mk, 1));
 }
+
+/* ---------- Compras en cuotas (gastos fijos con fin) ----------
+   startMonth = mes de la cuota 1; la cuota actual se calcula sola con el paso de los meses. */
+const isCuota = f => f.kind === 'cuotas';
+const monthsBetween = (a, b) => (+b.slice(0, 4) * 12 + +b.slice(5)) - (+a.slice(0, 4) * 12 + +a.slice(5));
+const cuotaNum = (f, mk = monthOf(todayISO())) => monthsBetween(f.startMonth, mk) + 1;
+const cuotaActive = (f, mk = monthOf(todayISO())) => { const n = cuotaNum(f, mk); return n >= 1 && n <= f.total; };
+const cuotaDone = f => cuotaNum(f) > f.total || (cuotaNum(f) === f.total && fixedPaidThisMonth(f));
+const cuotaEnd = f => shiftMonth(f.startMonth, f.total - 1);
+const fixedActive = (f, mk = monthOf(todayISO())) => !isCuota(f) || cuotaActive(f, mk);
+// Para los totales: una compra en cuotas ya pagada por completo deja de sumar
+const fixedCounts = f => fixedActive(f) && !(isCuota(f) && cuotaDone(f));
+// Lo que falta por pagar (incluye la cuota de este mes si todavía no aparece pagada)
+function cuotaLeft(f) {
+  const n = cuotaNum(f);
+  if (n > f.total) return 0;
+  const left = f.total - Math.max(n, 1) + (n >= 1 && fixedPaidThisMonth(f) ? 0 : 1);
+  return Math.max(0, left) * f.amount;
+}
+const monthYear = mk => `${MONTHS_SHORT[+mk.slice(5) - 1]} ${mk.slice(0, 4)}`;
 // Lista completa: confirmados/manuales + detectados que no descartaste
 function allFixed() {
   const conf = state.fixed;
@@ -2357,10 +2388,27 @@ function whenText(d) {
 }
 function renderFixed() {
   const { confirmed, suggested } = allFixed();
-  const total = confirmed.reduce((a, f) => a + f.amount, 0);
-  $('#fxTotal').textContent = confirmed.length ? `${money(total)} al mes en ${confirmed.length} ${confirmed.length === 1 ? 'gasto fijo' : 'gastos fijos'}` : 'Aún no tienes gastos fijos confirmados';
+  const active = confirmed.filter(fixedCounts);
+  const total = active.reduce((a, f) => a + f.amount, 0);
+  $('#fxTotal').textContent = active.length ? `${money(total)} al mes en ${active.length} ${active.length === 1 ? 'gasto fijo' : 'gastos fijos'}` : 'Aún no tienes gastos fijos confirmados';
+  const debt = confirmed.filter(isCuota).reduce((a, f) => a + cuotaLeft(f), 0);
+  $('#fxDebt').hidden = !debt;
+  $('#fxDebt').textContent = `💳 Debes ${money(debt)} en cuotas`;
   const row = (f, sug) => {
     const c = catById(f.cat); const paid = fixedPaidThisMonth(f); const next = fixedNextDate(f);
+    if (isCuota(f)) {
+      const n = Math.min(Math.max(cuotaNum(f), 1), f.total), done = cuotaDone(f), notYet = cuotaNum(f) < 1;
+      const paidN = Math.min(f.total, Math.max(0, cuotaNum(f) - 1 + (paid ? 1 : 0)));
+      const card = state.accounts.length > 1 || f.account ? accById(f.account || state.accounts[0].id) : null;
+      return `<div class="fx-item cuota ${done ? 'done' : ''}" data-fx="${esc(f.id)}">
+        <span class="bubble" style="--c:${esc(c.color)}">💳</span>
+        <div class="grow"><b>${esc(f.name)}</b>
+          <span>${notYet ? `Empieza en ${monthYear(f.startMonth)}` : done ? '✓ Terminada' : `Cuota ${n} de ${f.total}`} · ${money(f.amount)}${card ? ` · ${esc(card.emoji)} ${esc(card.name)}` : ''}</span>
+          <div class="track"><div class="fill" style="width:${paidN / f.total * 100}%"></div></div>
+          <span class="${done ? 'down' : paid ? 'down' : next && daysUntil(next) <= 3 ? 'up' : ''}">${done ? `Pagaste las ${f.total} cuotas` : `${paid ? '✓ Pagada este mes · ' : next ? `Próxima: ${whenText(next)} · ` : ''}Te quedan ${money(cuotaLeft(f))} · termina en ${monthYear(cuotaEnd(f))}`}</span></div>
+        <button type="button" class="x-btn" data-fx-del aria-label="Quitar">✕</button>
+      </div>`;
+    }
     return `<div class="fx-item ${sug ? 'sug' : ''}" data-fx="${esc(f.id || f.key)}">
       <span class="bubble" style="--c:${esc(c.color)}">${esc(c.emoji)}</span>
       <div class="grow"><b>${esc(f.name)}</b>
@@ -2370,28 +2418,54 @@ function renderFixed() {
             : `<button type="button" class="x-btn" data-fx-del aria-label="Quitar">✕</button>`}
     </div>`;
   };
-  $('#fxList').innerHTML = (confirmed.length ? confirmed.slice().sort((a, b) => fixedNextDate(a).localeCompare(fixedNextDate(b))).map(f => row(f, false)).join('') : '') +
+  // Primero los que vienen antes; las cuotas terminadas al final
+  const order = f => (isCuota(f) && cuotaDone(f) ? '2' : '1') + (fixedNextDate(f) || '9999');
+  $('#fxList').innerHTML = (confirmed.length ? confirmed.slice().sort((a, b) => order(a).localeCompare(order(b))).map(f => row(f, false)).join('') : '') +
     (suggested.length ? `<div class="group-label" style="margin-top:14px">Lukas encontró estos pagos que se repiten</div>${suggested.map(f => row(f, true)).join('')}` : '') ||
     `<div class="empty"><span class="big">🔁</span>Importa un par de meses de cartolas para que Lukas detecte tus gastos fijos, o agrégalos a mano abajo.</div>`;
   $('#fxCat').innerHTML = catsOf('gasto').map(c => `<option value="${esc(c.id)}">${esc(c.emoji)} ${esc(c.name)}</option>`).join('');
-  $('#fxAcc').innerHTML = accountOptions(state.accounts[0].id);
-  $('#fxAccWrap').hidden = state.accounts.length < 2;
+  updateFxForm();
+}
+// Formulario: cambia según sea gasto fijo normal o compra en cuotas
+function updateFxForm() {
+  const cuota = $('#fxIsCuota').checked;
+  $('#fxCuotaFields').hidden = !cuota;
+  $('#fxAmountLabel').textContent = cuota ? 'Valor de cada cuota' : 'Monto';
+  $('#fxDayLabel').textContent = cuota ? 'Día de pago' : 'Día del mes';
+  $('#fxName').placeholder = cuota ? 'Ej: Notebook, Refrigerador' : 'Ej: Arriendo, Plan celular';
+  $('#fxAccLabel').textContent = cuota ? 'Tarjeta' : 'Cuenta';
+  $('#fxAutoLabel').textContent = cuota ? 'Anotar cada cuota sola como gasto el día de pago' : 'Anotarlo solo cada mes (útil si lo pagas en efectivo)';
+  // La tarjeta siempre se puede elegir (o crear) en cuotas; en fijos normales solo si hay varias cuentas
+  $('#fxAccWrap').hidden = !cuota && state.accounts.length < 2;
+  const prev = $('#fxAcc').value;
+  const card = state.accounts.find(a => a.emoji === '💳')?.id;
+  $('#fxAcc').innerHTML = accountOptions(state.accounts.some(a => a.id === prev) ? prev : (cuota && card) || state.accounts[0].id, cuota);
+  // Vista previa: "Cuota 3 de 12 · termina en sep 2027 · te quedan $X"
+  const total = digits($('#fxTotalCuotas').value), now = Math.max(1, digits($('#fxCuotaNow').value) || 1), amount = digits($('#fxAmount').value);
+  const pv = $('#fxCuotaPreview');
+  pv.hidden = !(cuota && total);
+  if (cuota && total) {
+    const start = shiftMonth(monthOf(todayISO()), -(now - 1));
+    pv.textContent = now > total ? '⚠️ La cuota de este mes no puede ser mayor que el total'
+      : `Cuota ${now} de ${total} este mes · termina en ${monthYear(shiftMonth(start, total - 1))}${amount ? ` · te quedan ${money((total - now + 1) * amount)}` : ''}`;
+  }
 }
 // Gastos fijos a mano con "anotar solo": se agregan el día que corresponde
 function autoAddFixed() {
   const today = todayISO(); const mk = monthOf(today); let n = 0;
   for (const f of state.fixed) {
-    if (!f.autoAdd) continue;
+    if (!f.autoAdd || !fixedActive(f, mk)) continue;
     const date = `${mk}-${pad(Math.min(f.day, daysInMonth(mk)))}`;
     if (date > today || (f.created && date < f.created)) continue;
     if (state.txns.some(t => t.fixedId === f.id && monthOf(t.date) === mk)) continue;
-    state.txns.push({ id: uid(), date, amount: f.amount, type: 'gasto', cat: f.cat, desc: f.name, account: f.account, src: 'fijo', fixedId: f.id, created: Date.now() });
+    const desc = isCuota(f) ? `${f.name} (cuota ${cuotaNum(f, mk)}/${f.total})` : f.name;
+    state.txns.push({ id: uid(), date, amount: f.amount, type: 'gasto', cat: f.cat, desc, account: f.account, src: 'fijo', fixedId: f.id, created: Date.now() });
     n++;
   }
   if (n) { save(); toast(`🔁 ${n} ${n === 1 ? 'gasto fijo anotado' : 'gastos fijos anotados'} automáticamente`); }
 }
 function fixedSummary() {
-  const conf = state.fixed;
+  const conf = state.fixed.filter(fixedCounts);
   if (!conf.length) { const s = allFixed().suggested.length; return s ? `${s} por revisar` : 'Agregar'; }
   return money(conf.reduce((a, f) => a + f.amount, 0));
 }
@@ -2594,6 +2668,10 @@ function bind() {
   ['#fxAmount', '#glTarget', '#dbAmount'].forEach(id => $(id).addEventListener('input', e => {
     const n = digits(e.target.value); e.target.value = n ? money(n) : '';
   }));
+  // Cuotas: mostrar campos y actualizar la vista previa
+  ['#fxIsCuota', '#fxTotalCuotas', '#fxCuotaNow', '#fxAmount'].forEach(id => $(id).addEventListener('input', updateFxForm));
+  $('#fxIsCuota').addEventListener('change', updateFxForm);
+  $('#fxAcc').addEventListener('change', e => handleNewAccountSelect(e.target));
   // ---- Abrir / cerrar ventanas ----
   document.addEventListener('click', e => {
     if (e.target.closest('[data-open-fixed]')) { renderFixed(); $('#fixedDialog').showModal(); }
@@ -2670,12 +2748,22 @@ function bind() {
   });
   $('#fxSave').addEventListener('click', () => {
     const name = $('#fxName').value.trim(), amount = digits($('#fxAmount').value), day = Math.min(31, Math.max(1, digits($('#fxDay').value) || 1));
-    if (!name || !amount) { toast('Escribe el nombre y el monto'); return; }
-    state.fixed.push({ id: 'fx_' + uid(), key: fixedKey(name), name, amount, day, cat: $('#fxCat').value,
-      account: state.accounts.length > 1 ? $('#fxAcc').value : state.accounts[0].id, autoAdd: $('#fxAuto').checked, created: todayISO() });
-    ['#fxName', '#fxAmount', '#fxDay'].forEach(id => { $(id).value = ''; }); $('#fxAuto').checked = false;
+    const cuota = $('#fxIsCuota').checked;
+    if (!name || !amount) { toast(cuota ? 'Escribe el nombre y el valor de cada cuota' : 'Escribe el nombre y el monto'); return; }
+    const f = { id: 'fx_' + uid(), key: fixedKey(name), name, amount, day, cat: $('#fxCat').value,
+      account: cuota || state.accounts.length > 1 ? $('#fxAcc').value : state.accounts[0].id, autoAdd: $('#fxAuto').checked, created: todayISO() };
+    if (f.account === '__new' || !accById(f.account)) f.account = state.accounts[0].id;
+    if (cuota) {
+      const total = digits($('#fxTotalCuotas').value), now = Math.max(1, digits($('#fxCuotaNow').value) || 1);
+      if (total < 2) { toast('Escribe en cuántas cuotas es la compra (2 o más)'); return; }
+      if (now > total) { toast('La cuota de este mes no puede ser mayor que el total'); return; }
+      Object.assign(f, { kind: 'cuotas', total, startMonth: shiftMonth(monthOf(todayISO()), -(now - 1)) });
+    }
+    state.fixed.push(f);
+    ['#fxName', '#fxAmount', '#fxDay', '#fxTotalCuotas'].forEach(id => { $(id).value = ''; });
+    $('#fxCuotaNow').value = '1'; $('#fxAuto').checked = false; $('#fxIsCuota').checked = false;
     $('#fxAddWrap').open = false;
-    save(); autoAddFixed(); renderFixed(); toast(`🔁 ${name} agregado`);
+    save(); autoAddFixed(); renderFixed(); toast(cuota ? `💳 ${name} en ${f.total} cuotas agregado` : `🔁 ${name} agregado`);
   });
 
   // ---- 3) Metas de ahorro ----

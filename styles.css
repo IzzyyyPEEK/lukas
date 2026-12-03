@@ -698,6 +698,11 @@ dialog form > .actions {
 .fx-item .up, .debt-item .up { color: var(--danger); font-weight: 700; }
 .fx-item .down, .debt-item .down { color: var(--good); font-weight: 700; }
 .fx-item.sug { opacity: .95; }
+.fx-item.cuota .track { height: 6px; margin: 5px 0 3px; }
+.fx-item.cuota .fill { background: linear-gradient(90deg, #3b7dd8, #6a5acd); }
+.fx-item.cuota.done { opacity: .6; }
+.fx-item.cuota.done .fill { background: var(--good); }
+.fx-cuota-toggle { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-weight: 700; }
 .fx-actions { display: flex; flex-direction: column; gap: 4px; flex: none; }
 .fx-form { padding-top: 10px; }
 .debt-item.paid { opacity: .6; }

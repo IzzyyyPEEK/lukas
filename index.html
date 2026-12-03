@@ -45,7 +45,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <!-- El "?v=" debe ser igual a APP_VERSION: obliga a cargar los archivos nuevos en cada versión -->
-  <link rel="stylesheet" href="styles.css?v=1.22.2">
+  <link rel="stylesheet" href="styles.css?v=1.23.0">
   <script>
     // Aplica el tema guardado antes de pintar, para evitar un parpadeo
     try { const t = localStorage.getItem('lukas:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
@@ -534,19 +534,26 @@
   <!-- Diálogo: gastos fijos y suscripciones -->
   <dialog id="fixedDialog">
     <h3>🔁 Gastos fijos</h3>
-    <p class="small" style="margin:-8px 0 12px;font-weight:700" id="fxTotal"></p>
+    <p class="small" style="margin:-8px 0 4px;font-weight:700" id="fxTotal"></p>
+    <p class="small" style="margin:0 0 12px;color:var(--danger);font-weight:700" id="fxDebt" hidden></p>
     <div id="fxList"></div>
     <details class="rules-details" id="fxAddWrap">
-      <summary><span>➕ Agregar un gasto fijo a mano</span><span class="chev">▾</span></summary>
+      <summary><span>➕ Agregar un gasto fijo o compra en cuotas</span><span class="chev">▾</span></summary>
       <div class="fx-form">
+        <label class="check fx-cuota-toggle"><input type="checkbox" id="fxIsCuota"><span>💳 Es una compra en cuotas con tarjeta</span></label>
         <label>Nombre<input type="text" id="fxName" placeholder="Ej: Arriendo, Plan celular" autocomplete="off"></label>
         <div class="row">
-          <label class="grow">Monto<input type="text" inputmode="numeric" id="fxAmount" placeholder="$0" autocomplete="off"></label>
-          <label style="width:96px">Día del mes<input type="text" inputmode="numeric" id="fxDay" placeholder="1–31" autocomplete="off"></label>
+          <label class="grow"><span id="fxAmountLabel">Monto</span><input type="text" inputmode="numeric" id="fxAmount" placeholder="$0" autocomplete="off"></label>
+          <label style="width:96px"><span id="fxDayLabel">Día del mes</span><input type="text" inputmode="numeric" id="fxDay" placeholder="1–31" autocomplete="off"></label>
         </div>
+        <div class="row" id="fxCuotaFields" hidden>
+          <label class="grow">Total de cuotas<input type="text" inputmode="numeric" id="fxTotalCuotas" placeholder="Ej: 12" autocomplete="off"></label>
+          <label class="grow">Cuota de este mes<input type="text" inputmode="numeric" id="fxCuotaNow" placeholder="Ej: 1" value="1" autocomplete="off"></label>
+        </div>
+        <p class="muted small" id="fxCuotaPreview" hidden style="margin:-6px 0 12px"></p>
         <label>Categoría<select id="fxCat"></select></label>
-        <label id="fxAccWrap" hidden>Cuenta<select id="fxAcc"></select></label>
-        <label class="check"><input type="checkbox" id="fxAuto"><span>Anotarlo solo cada mes (útil si lo pagas en efectivo)</span></label>
+        <label id="fxAccWrap" hidden><span id="fxAccLabel">Cuenta</span><select id="fxAcc"></select></label>
+        <label class="check"><input type="checkbox" id="fxAuto"><span id="fxAutoLabel">Anotarlo solo cada mes (útil si lo pagas en efectivo)</span></label>
         <button type="button" class="btn primary block" id="fxSave">Agregar</button>
       </div>
     </details>
@@ -664,6 +671,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.22.2"></script>
+  <script src="app.js?v=1.23.0"></script>
 </body>
 </html>
