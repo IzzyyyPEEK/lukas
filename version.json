@@ -1,8 +1,7 @@
 ﻿{
-  "version": "1.25.0",
+  "version": "1.25.1",
   "notes": [
-    "Leer capturas de pantalla: marca el recuadro y Lukas anota los movimientos",
-    "Detecta comercio, monto, fecha y tipo",
-    "Todo se lee dentro de tu teléfono"
+    "Leer captura entiende comprobantes: pago de servicio, compra y transferencia",
+    "Ya no aparece el monto dos veces"
   ]
 }

@@ -11,8 +11,12 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.25.0';
+const APP_VERSION = '1.25.1';
 const CHANGELOG = [
+  { v: '1.25.1', date: '2026-12-06', items: [
+    'Leer captura ahora entiende comprobantes (pago de servicio, compra, transferencia): un solo movimiento con a quién pagaste, el monto y la fecha',
+    'Ya no aparece el monto dos veces ni se usa la fecha de vencimiento como fecha del pago',
+  ] },
   { v: '1.25.0', date: '2026-12-06', items: [
     'Leer capturas de pantalla: elige una captura de la app de tu banco, marca el recuadro y Lukas anota los movimientos',
     'Detecta comercio, monto, fecha (incluso "Hoy" y "Ayer") y si es gasto o ingreso',
@@ -2818,7 +2822,57 @@ function shotAmounts(line) {
 }
 const shotClean = s => s.replace(/\b\d{1,2}:\d{2}(\s?(am|pm|hrs?))?\b/gi, ' ')       // horas
   .replace(/[|•·*_=~<>«»©®™“”"'`´^]+/g, ' ').replace(/\s[-–—]\s/g, ' ').replace(/\s+/g, ' ').replace(/^[\s\-–—.,:;]+|[\s\-–—.,:;]+$/g, '').trim();
+/* ---------- Comprobantes (pago de servicio, compra, transferencia) ----------
+   Son una sola operación escrita como "Etiqueta   Valor": se toma el monto pagado,
+   a quién se le pagó (servicio, comercio, destinatario) y la fecha de la operación (no el vencimiento). */
+const RC_AMT = /^(monto (pagado|transferido|total|de la compra|a pagar|abonado|recibido|cargado)|total (pagado|a pagar|cargado)|monto|importe|valor pagado)\b/;
+const RC_NAME = /^(servicio|comercio|empresa|convenio|institucion|destinatario|nombre (del )?destinatario|beneficiario|nombre (del )?beneficiario|para|tienda|establecimiento|nombre (del )?comercio|remitente|nombre (del )?remitente|origen|nombre de origen|enviado por|glosa|descripcion|detalle|motivo)\b/;
+const RC_DATE = /^(fecha y hora|fecha de (pago|operacion|transaccion|transferencia|compra|abono)|fecha)\b(?! de vencimiento)/;
+const RC_HINT = /\b(comprobante|n ?° ?(de )?operacion|numero de operacion|codigo (de )?autorizacion|n ?° ?transaccion|operacion realizada|transferencia exitosa|pago exitoso|compra exitosa|voucher)\b/;
+const RC_SKIP_NAME = /^(cuenta|cuentarut|cuenta rut|cuenta vista|cuenta corriente|tarjeta|n\b|\*)/;
+function parseReceipt(lines) {
+  const L = lines.map(l => ({ raw: l, n: norm(l).replace(/^[^a-z0-9ñ]+/, '') }));
+  const valueOf = (i, re) => {
+    // Valor en la misma línea (después de la etiqueta) o en la siguiente
+    const m = L[i].n.match(re);
+    const cut = L[i].raw.replace(/^[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9]+/, '');
+    let v = cut.slice(m[0].length).replace(/^[\s:.\-–]+/, '').trim();
+    if (!v && L[i + 1]) v = L[i + 1].raw.trim();
+    return v;
+  };
+  let amount = null, name = null, date = null, labels = 0;
+  for (let i = 0; i < L.length; i++) {
+    const n = L[i].n;
+    if (/vencimiento/.test(n)) continue;
+    if (amount == null && RC_AMT.test(n)) {
+      const a = shotAmounts(valueOf(i, RC_AMT));
+      if (a.length) { amount = a[0].value; labels++; continue; }
+    }
+    if (!name && RC_NAME.test(n)) {
+      const v = shotClean(valueOf(i, RC_NAME));
+      if (v.length >= 2 && /[a-záéíóúñ]{2}/i.test(v) && !RC_SKIP_NAME.test(norm(v))) { name = v; labels++; continue; }
+    }
+    if (!date && RC_DATE.test(n)) {
+      const d = shotDate(valueOf(i, RC_DATE));
+      if (d) { date = d.date; labels++; }
+    }
+  }
+  const all = norm(lines.join(' '));
+  if (amount == null || !(labels >= 2 || RC_HINT.test(all))) return null;
+  const incoming = /\b(recibiste|te transfirio|transferencia recibida|abono recibido|deposito recibido|remitente|nombre de origen|enviado por)\b/.test(all);
+  const kind = /pago de (servicio|cuenta)|pago de cuentas|servicio/.test(all) ? 'servicio' : /transferencia/.test(all) ? 'transfer' : 'compra';
+  const desc = (name || (kind === 'servicio' ? 'Pago de servicio' : kind === 'transfer' ? 'Transferencia' : 'Compra')).slice(0, 60);
+  return { on: true, desc, amount, date: date || todayISO(), type: incoming ? 'ingreso' : 'gasto', receipt: true };
+}
+
 function parseShotLines(lines) {
+  // ¿Es un comprobante de una sola operación? Entonces es UN movimiento, no una lista
+  const rc = parseReceipt(lines);
+  if (rc) {
+    rc.dup = state.txns.some(t => t.type === rc.type && t.amount === rc.amount && Math.abs(daysBetween(t.date, rc.date)) <= 1);
+    if (rc.dup) rc.on = false;
+    return [rc];
+  }
   const items = [];
   let curDate = null, pending = [];
   for (let i = 0; i < lines.length; i++) {
@@ -2872,7 +2926,9 @@ function openShotReview() {
 }
 function renderShotReview() {
   const on = shotItems.filter(i => i.on);
-  $('#srCount').textContent = shotItems.length
+  $('#srCount').textContent = shotItems.length === 1 && shotItems[0].receipt
+    ? 'Lukas leyó un comprobante: es un solo movimiento. Revisa que esté bien.'
+    : shotItems.length
     ? `Lukas encontró ${shotItems.length} ${shotItems.length === 1 ? 'movimiento' : 'movimientos'}. Revisa y corrige lo que haga falta.`
     : 'No encontramos montos en el recuadro. Prueba marcando solo la lista de movimientos.';
   $('#srList').innerHTML = shotItems.map((it, i) => {
@@ -3294,7 +3350,7 @@ const COACH = {
   organizeDialog: { icon: 'folder', title: 'Organizar gastos', text: 'Elige una categoría para cada comercio. Lukas la recordará y clasificará solo tus próximas cartolas.' },
   importDialog: { icon: 'upload', title: 'Importar cartola', text: 'Lukas detecta las columnas solo. Revisa la vista previa, elige de qué cuenta es la cartola y toca Importar. Los movimientos repetidos se omiten.' },
   txnDialog: { icon: 'plus', title: 'Nuevo movimiento', text: 'Escribe el monto y elige la categoría. Usa Cantidad si compraste varias unidades. Si es un ahorro, elígelo en "Va a un ahorro".' },
-  shotDialog: { icon: 'scan', title: 'Leer captura', text: 'Arrastra el dedo sobre la imagen para marcar solo la lista de movimientos (sin el saldo de arriba). Luego toca Leer: Lukas encuentra comercio, monto y fecha. Todo se lee dentro de tu teléfono.' },
+  shotDialog: { v: 2, icon: 'scan', title: 'Leer captura', text: 'Sirve con listas de movimientos y con comprobantes (pago de servicio, compra o transferencia). En una lista, marca solo los movimientos, sin el saldo. Un comprobante se lee como un solo movimiento: a quién pagaste, cuánto y cuándo. Todo se lee dentro de tu teléfono.' },
   shotReview: { icon: 'check', title: 'Revisa antes de agregar', text: 'Corrige el nombre, el monto o la fecha si algo se leyó mal. Toca Gasto/Ingreso para cambiar el tipo y desmarca lo que no quieras. Los que parecen repetidos vienen desmarcados.' },
   salaryDialog: { icon: 'briefcase', title: 'Tu sueldo', text: 'Con tu sueldo y día de pago, Lukas lo anota solo cada mes y calcula cuánto puedes ahorrar. Si importas la cartola con el sueldo real, no se duplica.' },
 };
@@ -3303,7 +3359,8 @@ function coach(id) {
   const c = COACH[id];
   if (!c || !tourDone() || !$('#tour').hidden) return;
   const seen = coachSeen();
-  if (seen.has(id)) return;
+  const key = c.v ? `${id}:v${c.v}` : id;   // v: versión del mini tutorial (se vuelve a mostrar si la función cambió)
+  if (seen.has(key)) return;
   const host = $('#' + id);
   if (!host || host.querySelector('.coach')) return;
   const el = document.createElement('div');
@@ -3312,7 +3369,7 @@ function coach(id) {
     <button type="button" class="btn small primary" data-coach-ok>Entendido</button></div>`;
   el.querySelector('[data-coach-ok]').addEventListener('click', e => {
     e.stopPropagation();
-    seen.add(id); try { localStorage.setItem(COACH_KEY, JSON.stringify([...seen])); } catch {}
+    seen.add(key); try { localStorage.setItem(COACH_KEY, JSON.stringify([...seen])); } catch {}
     el.classList.add('out'); setTimeout(() => el.remove(), 260);
   });
   if (host.tagName === 'DIALOG') {
