@@ -1174,6 +1174,51 @@ svg.i { stroke-width: 1.75; }
   background: linear-gradient(155deg, color-mix(in srgb, var(--c, #888) 24%, var(--surface)), color-mix(in srgb, var(--c, #888) 10%, var(--surface)));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, #888) 22%, transparent), inset 0 1px 0 rgba(255,255,255,.45);
 }
+/* ---------- Leer captura de pantalla ---------- */
+.shot-btn svg.i, .shot-link svg.i { width: 19px; height: 19px; }
+.import-promo .shot-btn { margin-top: 8px; background: var(--surface); }
+.shot-link {
+  display: inline-flex; align-items: center; gap: 6px; margin: -8px 0 14px; padding: 7px 12px; border-radius: 99px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent); background: var(--primary-soft); color: var(--primary);
+  font: 700 13px var(--font);
+}
+.shot-stage {
+  position: relative; display: flex; justify-content: center; background: var(--surface-2); border-radius: 18px; overflow: hidden;
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; min-height: 120px;
+}
+.shot-stage img { display: block; max-width: 100%; max-height: 52vh; object-fit: contain; pointer-events: none; -webkit-touch-callout: none; }
+.shot-sel {
+  position: absolute; border: 2px solid var(--gold-2); border-radius: 8px; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(4, 14, 10, .55), 0 0 0 1px rgba(0,0,0,.3) inset;
+}
+.shot-sel::before, .shot-sel::after {
+  content: ""; position: absolute; width: 12px; height: 12px; border: 3px solid #fff; border-radius: 3px;
+}
+.shot-sel::before { left: -5px; top: -5px; border-right: 0; border-bottom: 0; }
+.shot-sel::after { right: -5px; bottom: -5px; border-left: 0; border-top: 0; }
+.shot-progress { margin-top: 12px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.shot-progress .track { height: 8px; margin: 0 0 6px; }
+.shot-progress .fill { background: linear-gradient(90deg, #19b07f, var(--gold)); transition: width .4s var(--ease); }
+.shot-privacy { display: flex; align-items: center; gap: 6px; margin: 12px 0 4px; }
+.shot-privacy svg.i { width: 16px; height: 16px; color: var(--good); }
+.sr-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); transition: opacity .2s; }
+.sr-item.off { opacity: .5; }
+.sr-check { margin: 8px 0 0; }
+.sr-check input { width: 22px; height: 22px; accent-color: var(--primary); }
+.sr-item .grow { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sr-item input[type=text], .sr-item input[type=date] { min-height: 38px; padding: 6px 10px; border-radius: 10px; font-size: 14px; margin: 0; }
+.sr-desc { font-weight: 700; }
+.sr-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.35fr); gap: 6px; }
+.sr-item input.sr-date { font-size: 13px; padding: 6px 6px; }
+.sr-amt { font-weight: 800; font-variant-numeric: tabular-nums; }
+.sr-date { min-width: 0; }
+.sr-type { border: none; border-radius: 10px; padding: 0 10px; font: 800 12px var(--font); cursor: pointer; }
+.sr-type.gasto { background: var(--danger-soft); color: var(--danger); }
+.sr-type.ingreso { background: var(--good-soft); color: var(--good); }
+.sr-cat { font-size: 12px; color: var(--muted); }
+.sr-cat b { color: var(--warn); }
+.sr-raw { white-space: pre-wrap; font-size: 12px; background: var(--surface-2); border-radius: 12px; padding: 10px; max-height: 200px; overflow: auto; margin: 0; }
+
 /* Saludo según la hora */
 #greeting { display: inline-flex; align-items: center; gap: 4px; }
 .gr-ico { width: 15px; height: 15px; stroke-width: 2; animation: grIn .6s var(--spring) both; }

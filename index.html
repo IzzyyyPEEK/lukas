@@ -46,7 +46,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <!-- El "?v=" debe ser igual a APP_VERSION: obliga a cargar los archivos nuevos en cada versión -->
-  <link rel="stylesheet" href="styles.css?v=1.24.1">
+  <link rel="stylesheet" href="styles.css?v=1.25.0">
   <script>
     // Aplica el tema guardado antes de pintar, para evitar un parpadeo
     try { const t = localStorage.getItem('lukas:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
@@ -94,6 +94,7 @@
       <symbol id="i-upload" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" fill="currentColor" fill-opacity=".18" stroke="none"/><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/></symbol>
       <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3" fill="currentColor" fill-opacity=".18" stroke="none"/><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M12 7v7M9 11l3 3 3-3"/></symbol>
       <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".18" stroke="none"/><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.1"/></symbol>
+      <symbol id="i-scan" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" fill-opacity=".18" stroke="none"/><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M3 12h18"/></symbol>
       <symbol id="i-down" viewBox="0 0 24 24"><path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/></symbol>
     </defs>
   </svg>
@@ -194,6 +195,10 @@
         <button class="btn primary block" id="importPromoBtn">
           <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
           Importar cartola
+        </button>
+        <button class="btn block shot-btn" data-open-shot>
+          <svg class="i"><use href="#i-scan"/></svg>
+          Leer una captura de pantalla
         </button>
       </div>
 
@@ -335,6 +340,11 @@
           Elegir archivos
           <input type="file" id="importFile" accept=".pdf,.xlsx,.xlsm,.xls,.ods,.csv,.txt,application/pdf" multiple hidden>
         </label>
+        <button type="button" class="btn block shot-btn" data-open-shot style="margin-top:8px">
+          <svg class="i"><use href="#i-scan"/></svg>
+          Leer una captura de pantalla
+        </button>
+        <p class="muted small" style="margin:6px 0 0">Saca una captura de los movimientos en la app de tu banco, marca el recuadro y Lukas los anota.</p>
         <details class="rules-details" id="importHistoryWrap" hidden>
           <summary><span>Cartolas importadas (<span id="importHistoryCount">0</span>)</span><span class="chev">▾</span></summary>
           <div id="importHistory"></div>
@@ -452,6 +462,7 @@
   <dialog id="txnDialog">
     <form id="txnForm" method="dialog">
       <h3 id="txnTitle">Nuevo movimiento</h3>
+      <button type="button" class="shot-link" id="txnShot" data-open-shot><svg class="i"><use href="#i-scan"/></svg>Leer desde una captura</button>
       <div class="seg" id="txnType">
         <button type="button" data-type="gasto" class="active">Gasto</button>
         <button type="button" data-type="ingreso">Ingreso</button>
@@ -640,6 +651,43 @@
     <button type="button" class="btn block" data-close-dialog style="margin-top:12px">Listo</button>
   </dialog>
 
+  <!-- Leer captura de pantalla: elegir recuadro -->
+  <input type="file" id="shotFile" accept="image/*" hidden>
+  <dialog id="shotDialog">
+    <div class="dlg-head"><span class="dlg-ico"><svg class="i"><use href="#i-scan"/></svg></span><h3>Leer captura</h3></div>
+    <p class="muted small" style="margin:-8px 0 10px" id="shotHint">Arrastra el dedo sobre la imagen para marcar el recuadro con los movimientos.</p>
+    <div class="shot-stage" id="shotStage"><img id="shotImg" alt="Captura elegida" draggable="false"><div class="shot-sel" id="shotSel" hidden></div></div>
+    <div class="row" style="margin-top:10px">
+      <button type="button" class="btn small grow" id="shotAll">Usar toda la imagen</button>
+      <button type="button" class="btn small grow" id="shotOther">Otra captura</button>
+    </div>
+    <div class="shot-progress" id="shotProgress" hidden>
+      <div class="track"><div class="fill" id="shotBar"></div></div>
+      <span id="shotStatus">Preparando…</span>
+    </div>
+    <p class="muted small shot-privacy"><svg class="i"><use href="#i-lock"/></svg>La imagen se lee dentro de tu teléfono: no se envía a ningún servidor.</p>
+    <div class="row" style="margin-top:6px">
+      <button type="button" class="btn grow" id="shotCancel">Cancelar</button>
+      <button type="button" class="btn primary grow" id="shotRead">Leer recuadro</button>
+    </div>
+  </dialog>
+
+  <!-- Leer captura: revisar lo encontrado -->
+  <dialog id="shotReview">
+    <div class="dlg-head"><span class="dlg-ico"><svg class="i"><use href="#i-check"/></svg></span><h3>Movimientos encontrados</h3></div>
+    <p class="small" style="margin:-8px 0 10px;font-weight:700" id="srCount"></p>
+    <div id="srList"></div>
+    <label id="srAccWrap" style="margin-top:12px">¿De qué cuenta son?<select id="srAcc"></select></label>
+    <details class="rules-details" id="srRawWrap">
+      <summary><span>Ver el texto que leyó Lukas</span><span class="chev">▾</span></summary>
+      <pre class="sr-raw" id="srRaw"></pre>
+    </details>
+    <div class="row" style="margin-top:12px">
+      <button type="button" class="btn grow" id="srBack">Volver</button>
+      <button type="button" class="btn primary grow" id="srSave">Agregar</button>
+    </div>
+  </dialog>
+
   <!-- Diálogo: sueldo -->
   <dialog id="salaryDialog">
     <div class="dlg-head"><span class="dlg-ico"><svg class="i"><use href="#i-briefcase"/></svg></span><h3>Tu sueldo</h3></div>
@@ -756,6 +804,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.24.1"></script>
+  <script src="app.js?v=1.25.0"></script>
 </body>
 </html>

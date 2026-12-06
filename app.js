@@ -11,8 +11,14 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.24.1';
+const APP_VERSION = '1.25.0';
 const CHANGELOG = [
+  { v: '1.25.0', date: '2026-12-06', items: [
+    'Leer capturas de pantalla: elige una captura de la app de tu banco, marca el recuadro y Lukas anota los movimientos',
+    'Detecta comercio, monto, fecha (incluso "Hoy" y "Ayer") y si es gasto o ingreso',
+    'Revisas y corriges antes de agregar; los que ya tienes vienen desmarcados',
+    'La imagen se lee dentro de tu teléfono, sin enviarse a ningún servidor',
+  ] },
   { v: '1.24.1', date: '2026-12-06', items: [
     'Nuevo logo de Lukas: billetera con tarjeta dorada sobre verde esmeralda',
     'Íconos rediseñados con relleno suave, fichas con brillo y detalles dorados',
@@ -2663,10 +2669,282 @@ function adjustAvailable() {
 function openAvailable() { availOpen = null; renderAvailable(); $('#availDialog').showModal(); }
 
 /* =========================================================
+   LEER CAPTURAS DE PANTALLA (OCR dentro del teléfono)
+   1) eliges la imagen  2) marcas el recuadro  3) Lukas lee el texto
+   4) detecta comercio, monto, fecha y tipo  5) revisas y agregas
+   ========================================================= */
+const TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+let ocrWorker = null, ocrLog = null;
+let shotSel = null;            // recuadro elegido, en proporciones de la imagen {x, y, w, h}
+let shotItems = [];            // movimientos encontrados
+let shotUrl = null;
+async function getOcr() {
+  if (!window.Tesseract) await loadScript(TESS_URL);
+  if (!ocrWorker) ocrWorker = await Tesseract.createWorker('spa', 1, { logger: m => ocrLog && ocrLog(m) });
+  return ocrWorker;
+}
+function openShotPicker() { $('#shotFile').value = ''; $('#shotFile').click(); }
+function loadShot(file) {
+  if (!file || !/^image\//.test(file.type)) { toast('Elige una imagen (captura de pantalla)'); return; }
+  if (shotUrl) URL.revokeObjectURL(shotUrl);
+  shotUrl = URL.createObjectURL(file);
+  shotSel = null;
+  $('#shotSel').hidden = true;
+  $('#shotProgress').hidden = true;
+  $('#shotRead').disabled = false;
+  $('#shotImg').src = shotUrl;
+  $('#shotRead').textContent = 'Leer toda la imagen';
+  if (!$('#shotDialog').open) $('#shotDialog').showModal();
+}
+function drawShotSel() {
+  const el = $('#shotSel');
+  if (!shotSel) { el.hidden = true; $('#shotRead').textContent = 'Leer toda la imagen'; return; }
+  const img = $('#shotImg'), st = $('#shotStage');
+  const ox = img.offsetLeft, oy = img.offsetTop, w = img.clientWidth, h = img.clientHeight;
+  Object.assign(el.style, { left: ox + shotSel.x * w + 'px', top: oy + shotSel.y * h + 'px', width: shotSel.w * w + 'px', height: shotSel.h * h + 'px' });
+  el.hidden = false;
+  $('#shotRead').textContent = 'Leer recuadro';
+  void st;
+}
+// Arrastrar para marcar el recuadro (dedo o mouse)
+function bindShotStage() {
+  const st = $('#shotStage'), img = $('#shotImg');
+  let start = null;
+  const pos = e => {
+    const r = img.getBoundingClientRect();
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+  };
+  st.addEventListener('pointerdown', e => { if ($('#shotRead').disabled) return; start = pos(e); st.setPointerCapture(e.pointerId); e.preventDefault(); });
+  st.addEventListener('pointermove', e => {
+    if (!start) return;
+    const p = pos(e);
+    shotSel = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
+    drawShotSel();
+  });
+  const end = () => {
+    if (!start) return;
+    start = null;
+    if (shotSel && (shotSel.w < 0.04 || shotSel.h < 0.02)) shotSel = null;   // toque sin arrastrar: sin recuadro
+    drawShotSel();
+  };
+  st.addEventListener('pointerup', end);
+  st.addEventListener('pointercancel', end);
+  window.addEventListener('resize', () => { if ($('#shotDialog').open) drawShotSel(); });
+}
+// Recorta el recuadro y lo prepara para leer mejor: más grande, en gris, con contraste y fondo claro
+function shotCanvas() {
+  const img = $('#shotImg');
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const s = shotSel || { x: 0, y: 0, w: 1, h: 1 };
+  const sx = Math.round(s.x * W), sy = Math.round(s.y * H), sw = Math.max(1, Math.round(s.w * W)), sh = Math.max(1, Math.round(s.h * H));
+  const scale = Math.min(3, Math.max(1, 1400 / sw));
+  const c = document.createElement('canvas');
+  c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+  let sum = 0;
+  for (let i = 0; i < p.length; i += 4) { const l = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; p[i] = l; sum += l; }
+  const dark = sum / (p.length / 4) < 115;   // captura en modo oscuro: se invierte
+  for (let i = 0; i < p.length; i += 4) {
+    let l = p[i]; if (dark) l = 255 - l;
+    l = Math.max(0, Math.min(255, (l - 128) * 1.35 + 140));
+    p[i] = p[i + 1] = p[i + 2] = l;
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+async function readShot() {
+  if (!$('#shotImg').naturalWidth) return;
+  $('#shotRead').disabled = true;
+  $('#shotProgress').hidden = false;
+  const bar = $('#shotBar'), status = $('#shotStatus');
+  bar.style.width = '4%'; status.textContent = 'Preparando el lector…';
+  ocrLog = m => {
+    if (m.status === 'recognizing text') { bar.style.width = 30 + m.progress * 70 + '%'; status.textContent = `Leyendo… ${Math.round(m.progress * 100)}%`; }
+    else if (/load|initiali/.test(m.status)) { bar.style.width = 4 + (m.progress || 0) * 26 + '%'; status.textContent = 'Preparando el lector (solo la primera vez tarda más)…'; }
+  };
+  try {
+    const worker = await getOcr();
+    const { data } = await worker.recognize(shotCanvas());
+    const lines = (data.lines && data.lines.length ? data.lines.map(l => l.text) : data.text.split('\n')).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    shotItems = parseShotLines(lines);
+    $('#srRaw').textContent = lines.join('\n');
+    bar.style.width = '100%';
+    $('#shotDialog').close();
+    openShotReview();
+  } catch (err) {
+    status.textContent = navigator.onLine === false ? 'Sin conexión: la primera vez Lukas necesita internet para preparar el lector.' : 'No se pudo leer la imagen. Intenta con otro recuadro.';
+    console.error(err);
+  } finally { ocrLog = null; $('#shotRead').disabled = false; }
+}
+
+/* ---------- Interpretar el texto leído ---------- */
+// Montos: "$12.990", "-$ 5.000", "+$850.000", "12.990" (con punto de miles). "S" suele ser un "$" mal leído.
+const SHOT_AMT_RE = /([+\-−–]\s*)?(?:\$|S(?=\s?\d))\s?(\d{1,3}(?:[.,\s]\d{3})+|\d+)(?:,\d{1,2})?|([+\-−–]\s*)?(?<![\d/.])(\d{1,3}(?:\.\d{3})+)(?![\d/])/g;
+const MES_RE = 'ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic';
+function shotDate(s) {
+  const t = norm(s);
+  let m = t.match(/\b(hoy|ayer|anteayer)\b/);
+  if (m) return { date: shiftDay(todayISO(), m[1] === 'hoy' ? 0 : m[1] === 'ayer' ? -1 : -2), raw: m[0] };
+  m = t.match(new RegExp(`\\b(\\d{1,2})\\s*(?:de\\s+)?(${MES_RE})[a-z]*\\.?(?:\\s*(?:de\\s+|del\\s+)?(\\d{4}))?`));
+  if (m) {
+    const mi = MONTHS_SHORT.indexOf(m[2] === 'set' ? 'sep' : m[2]) + 1, d = +m[1];
+    if (d >= 1 && d <= 31) return { date: m[3] ? `${m[3]}-${pad(mi)}-${pad(d)}` : withYear(mi, d), raw: m[0] };
+  }
+  m = t.match(/\b(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?\b/);
+  if (m) {
+    const d = +m[1], mo = +m[2];
+    let y = m[3] ? +m[3] : null; if (y && y < 100) y += 2000;
+    if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) return { date: y ? `${y}-${pad(mo)}-${pad(d)}` : withYear(mo, d), raw: m[0] };
+  }
+  return null;
+}
+const SHOT_SKIP_RE = /\b(saldo|disponible|cupo|total|utilizado|facturado|deuda total|pago minimo)\b/;
+const SHOT_IN_RE = /\b(abono|deposito|recibid|recibiste|transferencia de|te transfirio|sueldo|remuneracion|devolucion|reembolso|ingreso|cashback|reintegro|rentabilidad)/;
+const SHOT_GENERIC_RE = /^(compra|compras|pago|cargo|transferencia|transferencia enviada|giro|abono|deposito|compra nacional|compra internacional|pago en linea|pago con tarjeta|debito|credito)$/;
+function shotAmounts(line) {
+  const out = [];
+  for (const m of line.matchAll(SHOT_AMT_RE)) {
+    const raw = m[2] || m[4], sign = (m[1] || m[3] || '').trim();
+    if (!raw || isRut(line.slice(Math.max(0, m.index - 2), m.index + m[0].length + 3))) continue;
+    const v = Math.abs(parseAmount(raw.replace(/\s/g, '.')));
+    if (!(v >= 10 && v < 1e8)) continue;
+    out.push({ value: Math.round(v), sign: sign ? (sign === '+' ? '+' : '-') : '', raw: m[0], hasPeso: /[$S]/.test(m[0]) });
+  }
+  // Si hay montos con "$", se ignoran los números sueltos (suelen ser números de operación)
+  return out.some(a => a.hasPeso) ? out.filter(a => a.hasPeso) : out;
+}
+const shotClean = s => s.replace(/\b\d{1,2}:\d{2}(\s?(am|pm|hrs?))?\b/gi, ' ')       // horas
+  .replace(/[|•·*_=~<>«»©®™“”"'`´^]+/g, ' ').replace(/\s[-–—]\s/g, ' ').replace(/\s+/g, ' ').replace(/^[\s\-–—.,:;]+|[\s\-–—.,:;]+$/g, '').trim();
+function parseShotLines(lines) {
+  const items = [];
+  let curDate = null, pending = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const amts = shotAmounts(line);
+    let rest = line;
+    for (const a of amts) rest = rest.replace(a.raw, ' ');
+    const d = shotDate(rest);
+    if (d) rest = rest.replace(new RegExp(d.raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ' ');
+    rest = shotClean(rest);
+    const n = norm(line);
+    if (!amts.length) {
+      if (d) curDate = d.date;
+      if (SHOT_SKIP_RE.test(n)) { pending = []; continue; }
+      if (rest.length >= 2 && /[a-záéíóúñ]{2}/i.test(rest) && !(d && rest.length < 4)) pending = [...pending, rest].slice(-2);
+      continue;
+    }
+    if (SHOT_SKIP_RE.test(n)) { pending = []; continue; }
+    const a = amts[amts.length - 1];   // el monto suele ir a la derecha
+    let desc = rest.length >= 3 && /[a-záéíóúñ]{2}/i.test(rest) ? rest : '';
+    if (!desc || SHOT_GENERIC_RE.test(norm(desc))) desc = [...pending, desc].filter(Boolean).join(' · ');
+    let date = d?.date || null;
+    // La fecha a veces viene en la línea siguiente ("Uber / $5.000 / 12 dic")
+    if (!date && lines[i + 1] && !shotAmounts(lines[i + 1]).length) {
+      const nd = shotDate(lines[i + 1]);
+      if (nd && shotClean(lines[i + 1].replace(new RegExp(nd.raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ' ')).length < 12) { date = nd.date; i++; }
+    }
+    date = date || curDate || todayISO();
+    const ctx = norm(desc + ' ' + line);
+    const type = a.sign === '+' ? 'ingreso' : a.sign === '-' ? 'gasto' : SHOT_IN_RE.test(ctx) ? 'ingreso' : 'gasto';
+    desc = (desc || 'Movimiento').slice(0, 60);
+    items.push({ on: true, desc, amount: a.value, date, type });
+    pending = [];
+  }
+  // Marca los que ya parecen estar en Lukas (mismo monto y tipo, ±1 día)
+  for (const it of items) {
+    it.dup = state.txns.some(t => t.type === it.type && t.amount === it.amount && Math.abs(daysBetween(t.date, it.date)) <= 1);
+    if (it.dup) it.on = false;
+  }
+  return items;
+}
+const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+
+/* ---------- Revisar y agregar ---------- */
+function openShotReview() {
+  $('#srAcc').innerHTML = accountOptions(state.lastImportAccount || state.accounts[0].id);
+  $('#srAccWrap').hidden = state.accounts.length < 2;
+  $('#srRawWrap').open = !shotItems.length;
+  renderShotReview();
+  $('#shotReview').showModal();
+}
+function renderShotReview() {
+  const on = shotItems.filter(i => i.on);
+  $('#srCount').textContent = shotItems.length
+    ? `Lukas encontró ${shotItems.length} ${shotItems.length === 1 ? 'movimiento' : 'movimientos'}. Revisa y corrige lo que haga falta.`
+    : 'No encontramos montos en el recuadro. Prueba marcando solo la lista de movimientos.';
+  $('#srList').innerHTML = shotItems.map((it, i) => {
+    const c = catById(categorize(it.desc, it.type));
+    return `<div class="sr-item ${it.on ? '' : 'off'}" data-sr="${i}">
+      <label class="sr-check"><input type="checkbox" data-sr-on ${it.on ? 'checked' : ''}></label>
+      <div class="grow">
+        <input type="text" class="sr-desc" data-sr-f="desc" value="${esc(it.desc)}" aria-label="Descripción">
+        <div class="sr-row">
+          <button type="button" class="sr-type ${it.type}" data-sr-type>${it.type === 'gasto' ? 'Gasto' : 'Ingreso'}</button>
+          <input type="text" inputmode="numeric" class="sr-amt" data-sr-f="amount" value="${money(it.amount)}" aria-label="Monto">
+          <input type="date" class="sr-date" data-sr-f="date" value="${esc(it.date)}" aria-label="Fecha">
+        </div>
+        <span class="sr-cat">${esc(c.emoji)} ${esc(c.name)}${it.dup ? ' · <b>posible repetido</b>' : ''}</span>
+      </div>
+    </div>`;
+  }).join('');
+  $('#srSave').textContent = on.length ? `Agregar ${on.length}` : 'Agregar';
+  $('#srSave').disabled = !on.length;
+}
+function saveShot() {
+  const list = shotItems.filter(i => i.on && i.amount > 0 && i.date);
+  if (!list.length) return;
+  const account = state.accounts.some(a => a.id === $('#srAcc').value) ? $('#srAcc').value : state.accounts[0].id;
+  state.lastImportAccount = account;
+  const now = Date.now();
+  list.forEach((it, n) => state.txns.push({ id: uid() + n, date: it.date, amount: it.amount, type: it.type, cat: categorize(it.desc, it.type),
+    desc: it.desc, account, src: 'captura', created: now }));
+  applyInternalRules();
+  save();
+  $('#shotReview').close();
+  const latest = list.reduce((a, b) => a.date > b.date ? a : b).date;
+  currentMonth = monthOf(latest);
+  toast(`${list.length} ${list.length === 1 ? 'movimiento agregado' : 'movimientos agregados'} desde la captura`);
+  showView('movs');
+}
+function bindShot() {
+  bindShotStage();
+  $('#shotFile').addEventListener('change', e => loadShot(e.target.files[0]));
+  $('#shotImg').addEventListener('load', () => drawShotSel());
+  $('#shotAll').addEventListener('click', () => { shotSel = null; drawShotSel(); });
+  $('#shotOther').addEventListener('click', openShotPicker);
+  $('#shotCancel').addEventListener('click', () => $('#shotDialog').close());
+  $('#shotRead').addEventListener('click', readShot);
+  $('#srBack').addEventListener('click', () => { $('#shotReview').close(); $('#shotDialog').showModal(); requestAnimationFrame(drawShotSel); });
+  $('#srSave').addEventListener('click', saveShot);
+  $('#srList').addEventListener('change', e => {
+    const row = e.target.closest('[data-sr]'); if (!row) return;
+    const it = shotItems[+row.dataset.sr];
+    if (e.target.matches('[data-sr-on]')) it.on = e.target.checked;
+    const f = e.target.dataset.srF;
+    if (f === 'desc') it.desc = e.target.value.trim() || 'Movimiento';
+    if (f === 'amount') it.amount = digits(e.target.value);
+    if (f === 'date' && e.target.value) it.date = e.target.value;
+    renderShotReview();
+  });
+  $('#srList').addEventListener('input', e => {
+    if (e.target.dataset.srF === 'amount') { const n = digits(e.target.value); e.target.value = n ? money(n) : ''; }
+  });
+  $('#srList').addEventListener('click', e => {
+    const b = e.target.closest('[data-sr-type]'); if (!b) return;
+    const it = shotItems[+b.closest('[data-sr]').dataset.sr];
+    it.type = it.type === 'gasto' ? 'ingreso' : 'gasto';
+    renderShotReview();
+  });
+}
+
+/* =========================================================
    ÍCONOS (reemplazan emojis en la interfaz)
    ========================================================= */
 const ICONS = new Set(['repeat', 'piggy', 'users', 'card', 'alert', 'check', 'spark', 'trend', 'calendar', 'bell', 'lock', 'folder', 'bulb',
-  'briefcase', 'target', 'wallet', 'chart', 'trash', 'arrow', 'coins', 'inbox', 'plus', 'upload', 'phone', 'info', 'down']);
+  'briefcase', 'target', 'wallet', 'chart', 'trash', 'arrow', 'coins', 'inbox', 'plus', 'upload', 'phone', 'info', 'down', 'scan']);
 const icon = name => `<svg class="i"><use href="#i-${name}"/></svg>`;
 // Un ícono de la lista o, si no está, el texto tal cual (emoji de una categoría)
 const icoHtml = v => ICONS.has(v) ? icon(v) : esc(v);
@@ -3016,6 +3294,8 @@ const COACH = {
   organizeDialog: { icon: 'folder', title: 'Organizar gastos', text: 'Elige una categoría para cada comercio. Lukas la recordará y clasificará solo tus próximas cartolas.' },
   importDialog: { icon: 'upload', title: 'Importar cartola', text: 'Lukas detecta las columnas solo. Revisa la vista previa, elige de qué cuenta es la cartola y toca Importar. Los movimientos repetidos se omiten.' },
   txnDialog: { icon: 'plus', title: 'Nuevo movimiento', text: 'Escribe el monto y elige la categoría. Usa Cantidad si compraste varias unidades. Si es un ahorro, elígelo en "Va a un ahorro".' },
+  shotDialog: { icon: 'scan', title: 'Leer captura', text: 'Arrastra el dedo sobre la imagen para marcar solo la lista de movimientos (sin el saldo de arriba). Luego toca Leer: Lukas encuentra comercio, monto y fecha. Todo se lee dentro de tu teléfono.' },
+  shotReview: { icon: 'check', title: 'Revisa antes de agregar', text: 'Corrige el nombre, el monto o la fecha si algo se leyó mal. Toca Gasto/Ingreso para cambiar el tipo y desmarca lo que no quieras. Los que parecen repetidos vienen desmarcados.' },
   salaryDialog: { icon: 'briefcase', title: 'Tu sueldo', text: 'Con tu sueldo y día de pago, Lukas lo anota solo cada mes y calcula cuánto puedes ahorrar. Si importas la cartola con el sueldo real, no se duplica.' },
 };
 function coachSeen() { try { return new Set(JSON.parse(localStorage.getItem(COACH_KEY) || '[]')); } catch { return new Set(); } }
@@ -3097,6 +3377,7 @@ function bind() {
   // Cuotas: mostrar campos y actualizar la vista previa
   ['#fxIsCuota', '#fxTotalCuotas', '#fxCuotaNow', '#fxAmount'].forEach(id => $(id).addEventListener('input', updateFxForm));
   $('#fxIsCuota').addEventListener('change', updateFxForm);
+  bindShot();   // leer capturas de pantalla
   $('#fxAcc').addEventListener('change', e => handleNewAccountSelect(e.target));
   // ---- Abrir / cerrar ventanas ----
   document.addEventListener('click', e => {
@@ -3105,6 +3386,7 @@ function bind() {
       if ($('#goalsDialog').open) return;
       svPct = null; glOpen = null; renderGoals(); $('#goalsDialog').showModal();
     }
+    else if (e.target.closest('[data-open-shot]')) { if ($('#txnDialog').open) $('#txnDialog').close(); openShotPicker(); }
     else if (e.target.closest('[data-open-salary]')) { if ($('#goalsDialog').open) $('#goalsDialog').close(); openSalary(); }
     else if (e.target.closest('[data-open-debts]')) { renderDebts(); $('#debtsDialog').showModal(); }
     const close = e.target.closest('[data-close-dialog]');

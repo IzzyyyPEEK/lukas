@@ -1,9 +1,8 @@
 ﻿{
-  "version": "1.24.1",
+  "version": "1.25.0",
   "notes": [
-    "Nuevo logo de Lukas",
-    "Íconos rediseñados con detalles dorados",
-    "Pantalla de carga más elegante",
-    "Saludo según la hora: buenos días, tardes y noches"
+    "Leer capturas de pantalla: marca el recuadro y Lukas anota los movimientos",
+    "Detecta comercio, monto, fecha y tipo",
+    "Todo se lee dentro de tu teléfono"
   ]
 }
