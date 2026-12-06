@@ -1141,6 +1141,52 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 .tour-dots i { width: 7px; height: 7px; border-radius: 99px; background: var(--border); transition: width .35s var(--ease), background .3s; }
 .tour-dots i.on { width: 22px; background: var(--primary); }
 .tour-actions { display: flex; gap: 8px; }
+/* ---------- Íconos premium (1.24.1): fichas con degradado, brillo y borde de luz ---------- */
+.t-ico, .dlg-ico, .insight .ico, .ip-ico, .imp-ico, .privacy-ico, .uc-ico, .av-ico {
+  position: relative; isolation: isolate;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--primary) 20%, var(--surface)), color-mix(in srgb, var(--primary) 8%, var(--surface)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 18%, transparent), inset 0 1px 0 rgba(255,255,255,.5),
+              0 6px 14px -8px color-mix(in srgb, var(--primary) 60%, transparent);
+}
+.insight .ico {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--c) 22%, var(--surface)), color-mix(in srgb, var(--c) 8%, var(--surface)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 22%, transparent), inset 0 1px 0 rgba(255,255,255,.45),
+              0 6px 14px -8px color-mix(in srgb, var(--c) 70%, transparent);
+}
+.tool.t-gold .t-ico, .dlg-ico.gold {
+  color: #8a5f12;
+  background: linear-gradient(155deg, #fff4d4, #f0d18c 55%, #d9a948);
+  box-shadow: inset 0 0 0 1px rgba(168, 116, 31, .25), inset 0 1px 0 rgba(255,255,255,.7), 0 8px 16px -8px rgba(184, 137, 47, .8);
+}
+.coach-ico, .tour-ico, .t-ico.solid {
+  background: linear-gradient(150deg, #1bb07f, #0b6a50 55%, #06392f);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 8px 18px -8px rgba(7, 73, 60, .8);
+}
+.sv-head > svg.i { box-shadow: inset 0 0 0 1px rgba(168,116,31,.25), 0 6px 14px -8px rgba(184,137,47,.7); }
+svg.i { stroke-width: 1.75; }
+.t-ico svg.i, .dlg-ico svg.i { filter: drop-shadow(0 1px 0 rgba(255,255,255,.35)); }
+:root[data-theme="dark"] .t-ico, :root[data-theme="dark"] .dlg-ico, :root[data-theme="dark"] .insight .ico { box-shadow: inset 0 0 0 1px rgba(255,255,255,.06), inset 0 1px 0 rgba(255,255,255,.08); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .t-ico, :root:not([data-theme="light"]) .dlg-ico, :root:not([data-theme="light"]) .insight .ico { box-shadow: inset 0 0 0 1px rgba(255,255,255,.06), inset 0 1px 0 rgba(255,255,255,.08); }
+}
+/* Burbujas de categoría: vidrio de color con borde fino */
+.bubble {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--c, #888) 24%, var(--surface)), color-mix(in srgb, var(--c, #888) 10%, var(--surface)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, #888) 22%, transparent), inset 0 1px 0 rgba(255,255,255,.45);
+}
+/* Saludo según la hora */
+#greeting { display: inline-flex; align-items: center; gap: 4px; }
+.gr-ico { width: 15px; height: 15px; stroke-width: 2; animation: grIn .6s var(--spring) both; }
+.gr-ico.dia { color: #e0a526; }
+.gr-ico.tarde { color: #e07a3a; }
+.gr-ico.noche { color: #8b9cf0; }
+@keyframes grIn { from { transform: scale(.4) rotate(-30deg); opacity: 0; } }
+/* Logo de la barra superior */
+.home-btn img { border-radius: 11px; box-shadow: 0 6px 14px -6px rgba(7, 73, 60, .6), 0 0 0 1px rgba(255,255,255,.06); }
+.about-head img { border-radius: 15px; box-shadow: 0 10px 22px -8px rgba(7, 73, 60, .6); }
+/* Pestañas: ícono activo con relleno suave */
+.tab.active svg { fill: color-mix(in srgb, var(--primary) 16%, transparent); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

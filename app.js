@@ -11,8 +11,14 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.24.0';
+const APP_VERSION = '1.24.1';
 const CHANGELOG = [
+  { v: '1.24.1', date: '2026-12-06', items: [
+    'Nuevo logo de Lukas: billetera con tarjeta dorada sobre verde esmeralda',
+    'Íconos rediseñados con relleno suave, fichas con brillo y detalles dorados',
+    'Pantalla de carga más elegante',
+    'Saludo inteligente: buenos días (5 a 12 h), buenas tardes (12 a 20 h) y buenas noches, y cambia solo con la hora',
+  ] },
   { v: '1.24.0', date: '2026-12-06', items: [
     'Nuevo diseño premium: colores más profundos, toques dorados, íconos nuevos y animaciones más suaves',
     'Sueldo: dile a Lukas cuánto y qué día te pagan y lo anota solo cada mes (sin duplicarlo al importar la cartola)',
@@ -3035,6 +3041,21 @@ function coach(id) {
   } else host.prepend(el);
 }
 
+/* ---------- Saludo según la hora: mañana (5–12), tarde (12–20), noche (20–5) ---------- */
+const GREET_ICONS = {
+  dia: '<svg class="gr-ico dia" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="currentColor" fill-opacity=".25"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6L6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>',
+  tarde: '<svg class="gr-ico tarde" viewBox="0 0 24 24"><path d="M6.5 16a5.5 5.5 0 0 1 11 0z" fill="currentColor" fill-opacity=".25"/><path d="M6.5 16a5.5 5.5 0 0 1 11 0M2.5 16h19M5 20h14M12 4.5v2.5M4.9 8.9l1.6 1.6M19.1 8.9l-1.6 1.6"/></svg>',
+  noche: '<svg class="gr-ico noche" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="currentColor" fill-opacity=".25"/><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M17 3.5l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z" fill="currentColor" stroke="none"/></svg>',
+};
+function updateGreeting() {
+  const h = new Date().getHours();
+  const k = h >= 5 && h < 12 ? 'dia' : h >= 12 && h < 20 ? 'tarde' : 'noche';
+  const el = $('#greeting');
+  if (el.dataset.k === k) return;
+  el.dataset.k = k;
+  el.innerHTML = `${{ dia: 'Buenos días', tarde: 'Buenas tardes', noche: 'Buenas noches' }[k]} ${GREET_ICONS[k]}`;
+}
+
 /* ---------- Número que sube animado (monto principal) ---------- */
 function countUp(el, value) {
   const from = +(el.dataset.v || 0);
@@ -3435,8 +3456,9 @@ function bind() {
 
   $$('.tab').forEach(t => t.addEventListener('click', () => showView(t.dataset.view)));
   $$('[data-goto]').forEach(b => b.addEventListener('click', () => showView(b.dataset.goto)));
-  const h = new Date().getHours();
-  $('#greeting').textContent = h < 12 ? 'Buenos días ☀️' : h < 20 ? 'Buenas tardes 👋' : 'Buenas noches 🌙';
+  updateGreeting();
+  setInterval(updateGreeting, 60000);   // cambia solo si la app queda abierta
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) updateGreeting(); });
   // Flechas: avanzan por día si hay un día elegido, si no por mes
   const step = n => {
     if (dayFilter) { dayFilter = shiftDay(dayFilter, n); currentMonth = monthOf(dayFilter); }

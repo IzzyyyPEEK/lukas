@@ -1,9 +1,9 @@
 ﻿{
-  "version": "1.24.0",
+  "version": "1.24.1",
   "notes": [
-    "Nuevo diseño premium con animaciones más suaves",
-    "Sueldo automático cada mes",
-    "Ahorros: plan inteligente y % de tu sueldo directo a tus ahorros",
-    "Tutorial de bienvenida y mini tutoriales por sección"
+    "Nuevo logo de Lukas",
+    "Íconos rediseñados con detalles dorados",
+    "Pantalla de carga más elegante",
+    "Saludo según la hora: buenos días, tardes y noches"
   ]
 }
