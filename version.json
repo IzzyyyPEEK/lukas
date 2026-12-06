@@ -1,8 +1,9 @@
 ﻿{
-  "version": "1.23.0",
+  "version": "1.24.0",
   "notes": [
-    "Gastos fijos: compras en cuotas con tarjeta (💳)",
-    "Muestra la cuota del mes, cuánto te queda y cuándo termina",
-    "Al pagar la última cuota queda como ✓ Terminada"
+    "Nuevo diseño premium con animaciones más suaves",
+    "Sueldo automático cada mes",
+    "Ahorros: plan inteligente y % de tu sueldo directo a tus ahorros",
+    "Tutorial de bienvenida y mini tutoriales por sección"
   ]
 }

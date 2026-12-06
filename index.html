@@ -45,7 +45,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <!-- El "?v=" debe ser igual a APP_VERSION: obliga a cargar los archivos nuevos en cada versión -->
-  <link rel="stylesheet" href="styles.css?v=1.23.0">
+  <link rel="stylesheet" href="styles.css?v=1.24.0">
   <script>
     // Aplica el tema guardado antes de pintar, para evitar un parpadeo
     try { const t = localStorage.getItem('lukas:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
@@ -71,6 +71,55 @@
     setTimeout(function () { var s = document.getElementById('splash'); if (s) s.classList.add('hide'); }, 5000);
   </script>
 
+  <!-- Íconos de la app (se usan con <svg class="i"><use href="#i-nombre"/></svg>) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 2.5l3.5 3.5L17 9.5"/><path d="M3.5 11.5V10a4 4 0 0 1 4-4h13"/><path d="M7 21.5L3.5 18 7 14.5"/><path d="M20.5 12.5V14a4 4 0 0 1-4 4h-13"/></symbol>
+      <symbol id="i-piggy" viewBox="0 0 24 24"><path d="M18.5 9.2c1.2.5 2 1.6 2 3v1.3h-1.8a7.2 7.2 0 0 1-2.2 2.9V20h-3v-1.6h-3.5V20H7v-3.4A6.4 6.4 0 0 1 3.5 11c0-3.6 3.2-6 7.3-6 1.6 0 3 .3 4.2.9L18 4.5z"/><path d="M8 8.6c1-.5 2.1-.7 3.4-.7"/><circle cx="15.3" cy="10.4" r=".9" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.6 6.6 0 0 1 3.5 5.8"/></symbol>
+      <symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4.3L2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"/><path d="M12 10v4M12 17.3v.1"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></symbol>
+      <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></symbol>
+      <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M18 7V5.5A1.5 1.5 0 0 0 16.5 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2H5"/><circle cx="16.5" cy="13.5" r="1.2" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-7M2 20h20"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v4c0 1.7 2.7 3 6 3s6-1.3 6-3V7"/><path d="M9 14v3c0 1.7 2.7 3 6 3s6-1.3 6-3v-4c0-1.6-2.4-2.9-5.5-3"/></symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13l2.5-7.5h13L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M12 7v7M9 11l3 3 3-3"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.1"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- Tutorial de bienvenida (primera vez) -->
+  <div class="tour" id="tour" hidden role="dialog" aria-modal="true" aria-labelledby="tourTitle">
+    <div class="tour-glow"></div>
+    <div class="tour-card" id="tourCard">
+      <div class="tour-art" id="tourArt"></div>
+      <div class="tour-step" id="tourStep"></div>
+      <h2 id="tourTitle"></h2>
+      <p id="tourText"></p>
+      <div class="tour-extra" id="tourExtra"></div>
+      <div class="tour-dots" id="tourDots"></div>
+      <div class="tour-actions">
+        <button type="button" class="btn ghost" id="tourSkip">Saltar</button>
+        <button type="button" class="btn primary grow" id="tourNext">Siguiente</button>
+      </div>
+    </div>
+  </div>
+
   <header class="topbar">
     <div class="brand-wrap">
       <button class="home-btn" id="homeBtn" aria-label="Ir a Inicio">
@@ -78,7 +127,7 @@
       </button>
       <button class="brand" id="brand" aria-label="Cambiar tu nombre">
         <div>
-          <small id="greeting">Hola 👋</small>
+          <small id="greeting">Hola</small>
           <strong id="brandName">Lukas</strong>
         </div>
       </button>
@@ -91,18 +140,19 @@
   </header>
 
   <div class="update-banner" id="updateBanner" hidden>
-    <span>✨ Hay una nueva versión <b id="bannerVersion"></b></span>
+    <span>Nueva versión disponible <b id="bannerVersion"></b></span>
     <button class="btn small primary" id="bannerUpdate">Actualizar</button>
   </div>
 
   <main>
     <!-- INICIO -->
     <section class="view" id="view-inicio">
-      <div class="hero">
+      <div class="hero" id="hero" role="button" tabindex="0" aria-label="Ver los gastos del mes en Movimientos">
         <div class="hero-main">
           <div class="hero-label" id="heroLabel">Gastado este mes</div>
           <div class="hero-amount" id="heroSpent">$0</div>
           <div class="hero-sub" id="heroSub"></div>
+          <div class="hero-go">Ver movimientos <svg class="i"><use href="#i-arrow"/></svg></div>
         </div>
         <div class="ring" id="heroRing"></div>
       </div>
@@ -122,14 +172,14 @@
 
       <!-- Accesos: gastos fijos, metas de ahorro y deudas -->
       <div class="tools">
-        <button type="button" class="tool" data-open-fixed><span class="t-ico">🔁</span><span class="t-name">Fijos al mes</span><b id="toolFixed"></b></button>
-        <button type="button" class="tool" data-open-goals><span class="t-ico">🎯</span><span class="t-name">Metas</span><b id="toolGoals"></b></button>
-        <button type="button" class="tool" data-open-debts><span class="t-ico">🤝</span><span class="t-name">Deudas</span><b id="toolDebts"></b></button>
+        <button type="button" class="tool" data-open-fixed><span class="t-ico"><svg class="i"><use href="#i-repeat"/></svg></span><span class="t-name">Fijos al mes</span><b id="toolFixed"></b></button>
+        <button type="button" class="tool t-gold" data-open-goals><span class="t-ico"><svg class="i"><use href="#i-piggy"/></svg></span><span class="t-name">Ahorros</span><b id="toolGoals"></b></button>
+        <button type="button" class="tool" data-open-debts><span class="t-ico"><svg class="i"><use href="#i-users"/></svg></span><span class="t-name">Deudas</span><b id="toolDebts"></b></button>
       </div>
 
       <!-- Aparece si hay gastos en "Otros gastos" -->
       <div class="organize-promo" id="organizePromo" hidden>
-        <div class="ip-ico">🗂️</div>
+        <div class="ip-ico"><svg class="i"><use href="#i-folder"/></svg></div>
         <div class="grow">
           <strong id="organizeTitle">Organiza tus gastos</strong>
           <span>Clasifícalos por comercio en un minuto</span>
@@ -220,7 +270,7 @@
       <!-- Aparece arriba de todo solo cuando hay una versión nueva -->
       <div class="card update-card" id="updateCard" hidden>
         <div class="uc-head">
-          <div class="uc-ico">✨</div>
+          <div class="uc-ico"><svg class="i"><use href="#i-spark"/></svg></div>
           <div class="grow">
             <h3 style="margin:0">Actualización disponible</h3>
             <span class="muted small">Versión <b id="ucVersion"></b> · tienes la <span id="ucCurrent"></span></span>
@@ -242,6 +292,14 @@
           <div class="group-label" style="margin-top:12px">Siempre "entre mis cuentas"</div>
           <div class="rg-chips" id="intRules"></div>
         </div>
+      </div>
+
+      <div class="card" id="salaryCard">
+        <div class="row between">
+          <h3 style="margin:0">Tu sueldo</h3>
+          <button type="button" class="btn small" data-open-salary>Configurar</button>
+        </div>
+        <p class="muted small" style="margin:6px 0 0" id="salarySummary"></p>
       </div>
 
       <div class="card" id="profileCard">
@@ -310,8 +368,8 @@
         <p class="muted small">Si la descripción contiene la palabra, se asigna esa categoría al importar.</p>
         <p class="muted small" id="rulesKnown" style="margin-top:-6px"></p>
         <div class="row" style="margin-bottom:10px">
-          <button type="button" class="btn small grow" data-open-organize>🗂️ Organizar gastos</button>
-          <button type="button" class="btn small grow" data-open-suggest>💡 Sugerir a Lukas</button>
+          <button type="button" class="btn small grow" data-open-organize>Organizar gastos</button>
+          <button type="button" class="btn small grow" data-open-suggest>Sugerir a Lukas</button>
         </div>
         <div class="row">
           <input type="text" id="ruleKw" placeholder="Ej: uber">
@@ -366,6 +424,10 @@
           </span>
           <input type="checkbox" class="switch" id="autoUpdate" checked>
         </label>
+        <button class="btn block" id="replayTour" style="margin-bottom:8px">
+          <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5 3.5-5 3.5z"/></svg>
+          Ver el tutorial otra vez
+        </button>
         <button class="btn block" id="checkUpdate">
           <svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
           Buscar actualizaciones
@@ -433,12 +495,12 @@
       <label id="txnAccWrap" hidden>Cuenta
         <select id="txnAccount"></select>
       </label>
-      <label id="txnGoalWrap" hidden>🎯 Ahorro para una meta
+      <label id="txnGoalWrap" hidden>Va a un ahorro
         <select id="txnGoal"></select>
       </label>
       <label class="check" id="txnInternalWrap" hidden>
         <input type="checkbox" id="txnInternal">
-        <span>🔄 Entre mis cuentas (no cuenta como gasto ni ingreso)</span>
+        <span>Entre mis cuentas (no cuenta como gasto ni ingreso)</span>
       </label>
       <div class="int-learn" id="intLearnWrap" hidden>
         <label class="check">
@@ -522,7 +584,7 @@
 
   <!-- Diálogo: confirmación para borrar (segundo toque) -->
   <dialog id="confirmDialog" class="confirm-dialog">
-    <div class="cf-ico">🗑️</div>
+    <div class="cf-ico"><svg class="i"><use href="#i-trash"/></svg></div>
     <h3 id="cfTitle">¿Seguro?</h3>
     <p id="cfText" class="cf-text"></p>
     <div class="cf-actions">
@@ -533,14 +595,14 @@
 
   <!-- Diálogo: gastos fijos y suscripciones -->
   <dialog id="fixedDialog">
-    <h3>🔁 Gastos fijos</h3>
+    <div class="dlg-head"><span class="dlg-ico"><svg class="i"><use href="#i-repeat"/></svg></span><h3>Gastos fijos</h3></div>
     <p class="small" style="margin:-8px 0 4px;font-weight:700" id="fxTotal"></p>
     <p class="small" style="margin:0 0 12px;color:var(--danger);font-weight:700" id="fxDebt" hidden></p>
     <div id="fxList"></div>
     <details class="rules-details" id="fxAddWrap">
-      <summary><span>➕ Agregar un gasto fijo o compra en cuotas</span><span class="chev">▾</span></summary>
+      <summary><span>Agregar gasto fijo o compra en cuotas</span><span class="chev">▾</span></summary>
       <div class="fx-form">
-        <label class="check fx-cuota-toggle"><input type="checkbox" id="fxIsCuota"><span>💳 Es una compra en cuotas con tarjeta</span></label>
+        <label class="check fx-cuota-toggle"><input type="checkbox" id="fxIsCuota"><span>Es una compra en cuotas con tarjeta</span></label>
         <label>Nombre<input type="text" id="fxName" placeholder="Ej: Arriendo, Plan celular" autocomplete="off"></label>
         <div class="row">
           <label class="grow"><span id="fxAmountLabel">Monto</span><input type="text" inputmode="numeric" id="fxAmount" placeholder="$0" autocomplete="off"></label>
@@ -562,26 +624,54 @@
 
   <!-- Diálogo: metas de ahorro -->
   <dialog id="goalsDialog">
-    <h3>🎯 Metas de ahorro</h3>
+    <div class="dlg-head"><span class="dlg-ico gold"><svg class="i"><use href="#i-piggy"/></svg></span><h3>Ahorros</h3></div>
+    <div class="sv-total" id="svTotal"></div>
+    <div id="svPlan"></div>
+    <div class="group-label" style="margin:18px 0 8px">Mis ahorros</div>
     <div id="glList"></div>
     <details class="rules-details" id="glAddWrap">
-      <summary><span>➕ Nueva meta</span><span class="chev">▾</span></summary>
+      <summary><span>Nuevo ahorro</span><span class="chev">▾</span></summary>
       <div class="fx-form">
+        <div class="gl-presets" id="glPresets"></div>
         <div class="row">
           <label class="emoji-field">Ícono<input type="text" id="glEmoji" maxlength="4" value="🎯"></label>
           <label class="grow">Nombre<input type="text" id="glName" placeholder="Ej: Vacaciones" autocomplete="off"></label>
         </div>
-        <label>¿Cuánto quieres juntar?<input type="text" inputmode="numeric" id="glTarget" placeholder="$0" autocomplete="off"></label>
+        <label>¿Cuánto quieres juntar? (opcional)<input type="text" inputmode="numeric" id="glTarget" placeholder="$0 · sin meta fija" autocomplete="off"></label>
         <label>¿Para cuándo? (opcional)<input type="date" id="glDeadline"></label>
-        <button type="button" class="btn primary block" id="glSave">Crear meta</button>
+        <button type="button" class="btn primary block" id="glSave">Crear ahorro</button>
       </div>
     </details>
     <button type="button" class="btn block" data-close-dialog style="margin-top:12px">Listo</button>
   </dialog>
 
+  <!-- Diálogo: sueldo -->
+  <dialog id="salaryDialog">
+    <div class="dlg-head"><span class="dlg-ico"><svg class="i"><use href="#i-briefcase"/></svg></span><h3>Tu sueldo</h3></div>
+    <p class="muted small" style="margin:-6px 0 14px">Lukas lo anota solo cada mes y lo usa para calcular cuánto puedes ahorrar.</p>
+    <div class="seg" id="slHas">
+      <button type="button" data-has="1" class="active">Tengo sueldo</button>
+      <button type="button" data-has="0">No tengo sueldo fijo</button>
+    </div>
+    <div id="slFields">
+      <div class="sl-detected" id="slDetected" hidden></div>
+      <div class="row">
+        <label class="grow">¿Cuánto recibes al mes?<input type="text" inputmode="numeric" id="slAmount" placeholder="$0 (líquido)" autocomplete="off"></label>
+        <label style="width:110px">Día de pago<input type="text" inputmode="numeric" id="slDay" placeholder="1–31" autocomplete="off"></label>
+      </div>
+      <label id="slAccWrap" hidden>¿A qué cuenta llega?<select id="slAcc"></select></label>
+      <label class="check"><input type="checkbox" id="slAuto" checked><span>Anotarlo solo cada mes como ingreso</span></label>
+    </div>
+    <p class="muted small" id="slNoText" hidden>Sin problema. Lukas calculará tus ahorros con lo que te vaya entrando cada mes.</p>
+    <div class="row" style="margin-top:6px">
+      <button type="button" class="btn grow" id="slCancel">Cancelar</button>
+      <button type="button" class="btn primary grow" id="slSave">Guardar</button>
+    </div>
+  </dialog>
+
   <!-- Diálogo: deudas -->
   <dialog id="debtsDialog">
-    <h3>🤝 Deudas</h3>
+    <div class="dlg-head"><span class="dlg-ico"><svg class="i"><use href="#i-users"/></svg></span><h3>Deudas</h3></div>
     <div class="db-summary" id="dbSummary"></div>
     <div id="dbList"></div>
     <details class="rules-details" id="dbPaidWrap" hidden>
@@ -589,11 +679,11 @@
       <div id="dbPaid"></div>
     </details>
     <details class="rules-details" id="dbAddWrap" open>
-      <summary><span>➕ Nueva deuda</span><span class="chev">▾</span></summary>
+      <summary><span>Nueva deuda</span><span class="chev">▾</span></summary>
       <div class="fx-form">
         <div class="seg" id="dbDir">
-          <button type="button" data-dir="in" class="active">🫴 Me deben</button>
-          <button type="button" data-dir="out">🫳 Yo debo</button>
+          <button type="button" data-dir="in" class="active">Me deben</button>
+          <button type="button" data-dir="out">Yo debo</button>
         </div>
         <label>¿Quién?<input type="text" id="dbPerson" placeholder="Ej: Juan" autocomplete="off"></label>
         <label>Monto<input type="text" inputmode="numeric" id="dbAmount" placeholder="$0" autocomplete="off"></label>
@@ -606,19 +696,19 @@
 
   <!-- Diálogo: organizar gastos sin categoría -->
   <dialog id="organizeDialog">
-    <h3>🗂️ Organizar gastos</h3>
+    <div class="dlg-head"><span class="dlg-ico"><svg class="i"><use href="#i-folder"/></svg></span><h3>Organizar gastos</h3></div>
     <p class="muted small" style="margin:-8px 0 4px">Elige una categoría para cada comercio. Lukas la recordará para tus próximas cartolas.</p>
     <p class="small" style="margin:0 0 12px;font-weight:700" id="orgCount"></p>
     <div id="orgList"></div>
-    <button type="button" class="btn block" data-open-suggest style="margin-top:12px">💡 Sugerir a Lukas lo que organicé</button>
+    <button type="button" class="btn block" data-open-suggest style="margin-top:12px">Sugerir a Lukas lo que organicé</button>
     <button type="button" class="btn primary block" id="orgClose" style="margin-top:8px">Listo</button>
   </dialog>
 
   <!-- Diálogo: sugerir comercios a Lukas -->
   <dialog id="suggestDialog">
-    <h3>💡 Sugerir a Lukas</h3>
+    <div class="dlg-head"><span class="dlg-ico"><svg class="i"><use href="#i-bulb"/></svg></span><h3>Sugerir a Lukas</h3></div>
     <p class="muted small" style="margin:-8px 0 10px">Envía los comercios que organizaste para que Lukas los reconozca para todos en una próxima versión.</p>
-    <div class="suggest-privacy">🔒 Solo se envía el <b>nombre del comercio</b> y su <b>categoría</b>. Nunca montos, fechas ni nombres de personas.</div>
+    <div class="suggest-privacy">Solo se envía el <b>nombre del comercio</b> y su <b>categoría</b>. Nunca montos, fechas ni nombres de personas.</div>
     <div class="row between" style="margin:12px 0 6px">
       <b class="small" id="sugCount"></b>
       <button type="button" class="link" id="sugToggle">Marcar todo</button>
@@ -646,7 +736,7 @@
 
   <!-- Diálogo: guía de instalación -->
   <dialog id="installDialog">
-    <h3>📲 Instalar Lukas</h3>
+    <div class="dlg-head"><span class="dlg-ico"><svg class="i"><use href="#i-phone"/></svg></span><h3>Instalar Lukas</h3></div>
     <div class="installed-note" id="installedNote" hidden>✓ Lukas ya está instalada y la estás usando como app.</div>
     <button class="btn primary block" id="installNow" hidden>Instalar ahora</button>
     <p class="muted small" style="margin:12px 0 8px">Elige el navegador que usas:</p>
@@ -664,13 +754,13 @@
 
   <!-- Diálogo: novedades tras actualizar -->
   <dialog id="newsDialog">
-    <h3>✨ Novedades de Lukas</h3>
+    <div class="dlg-head"><span class="dlg-ico gold"><svg class="i"><use href="#i-spark"/></svg></span><h3>Novedades de Lukas</h3></div>
     <div id="newsBody"></div>
     <button class="btn primary block" id="newsClose" style="margin-top:12px">Entendido</button>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=1.23.0"></script>
+  <script src="app.js?v=1.24.0"></script>
 </body>
 </html>

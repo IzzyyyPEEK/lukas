@@ -11,8 +11,17 @@
    1) sube APP_VERSION y agrega la entrada arriba de CHANGELOG,
    2) pon el mismo número en version.json (con sus "notes"), en CACHE dentro de sw.js
       y en los "?v=" de styles.css y app.js dentro de index.html. */
-const APP_VERSION = '1.23.0';
+const APP_VERSION = '1.24.0';
 const CHANGELOG = [
+  { v: '1.24.0', date: '2026-12-06', items: [
+    'Nuevo diseño premium: colores más profundos, toques dorados, íconos nuevos y animaciones más suaves',
+    'Sueldo: dile a Lukas cuánto y qué día te pagan y lo anota solo cada mes (sin duplicarlo al importar la cartola)',
+    'Ahorros (antes Metas): plan inteligente según tu sueldo, elige un % y mándalo directo a tus ahorros',
+    'Varios ahorros, cada uno con opciones de cuotas mensuales que se acomodan a tu sueldo',
+    'Lukas te recuerda ahorrar cuando llega tu sueldo o te entra dinero',
+    'Tutorial de bienvenida y mini tutoriales la primera vez que abres cada sección',
+    'Toca el monto gastado del mes para ir directo a tus movimientos',
+  ] },
   { v: '1.23.0', date: '2026-12-03', items: [
     'Gastos fijos: ahora puedes agregar compras en cuotas con tarjeta (💳)',
     'Muestra la cuota del mes, cuánto te queda por pagar y cuándo termina; avanza sola cada mes',
@@ -438,8 +447,8 @@ function computeInsights(mk) {
 
   if (!state.txns.length) {
     return [
-      { tone: 'tip', ico: '👋', title: 'Bienvenido', text: 'Agrega tu primer gasto con el botón + o importa tu cartola. Con un par de semanas de datos empezarás a ver recomendaciones.' },
-      { tone: 'good', ico: '🔒', title: 'Tus datos son solo tuyos', text: PRIVACY_TEXT },
+      { tone: 'tip', ico: 'spark', title: 'Bienvenido', text: 'Agrega tu primer gasto con el botón + o importa tu cartola. Con un par de semanas de datos empezarás a ver recomendaciones.' },
+      { tone: 'good', ico: 'lock', title: 'Tus datos son solo tuyos', text: PRIVACY_TEXT },
     ];
   }
   // Próximos cobros de gastos fijos (de 3 días atrás a 3 días adelante, sin pago visto)
@@ -449,20 +458,49 @@ function computeInsights(mk) {
       const next = fixedNextDate(f); if (!next) continue;
       const n = daysUntil(next);
       if (n < -3 || n > 3) continue;
-      out.push({ tone: n <= 1 ? 'warn' : 'tip', ico: isCuota(f) ? '💳' : '🔁', title: `${f.name}${isCuota(f) ? ` (cuota ${cuotaNum(f)}/${f.total})` : ''}: ${n < 0 ? 'atrasado' : n === 0 ? 'se cobra hoy' : n === 1 ? 'se cobra mañana' : `se cobra en ${n} días`}`,
+      out.push({ tone: n <= 1 ? 'warn' : 'tip', ico: isCuota(f) ? 'card' : 'repeat', title: `${f.name}${isCuota(f) ? ` (cuota ${cuotaNum(f)}/${f.total})` : ''}: ${n < 0 ? 'atrasado' : n === 0 ? 'se cobra hoy' : n === 1 ? 'se cobra mañana' : `se cobra en ${n} días`}`,
         text: `${money(f.amount)}${state.accounts.length > 1 ? ` desde ${accById(f.account || state.accounts[0].id).name}` : ''}. ${n < 0 ? 'Todavía no aparece el pago este mes.' : 'Asegúrate de tener saldo.'}` });
     }
     // Deudas a tu favor con más de 2 semanas
     const old = state.debts.filter(d => !d.paid && d.dir === 'in' && daysUntil(d.date) <= -14);
     if (old.length) {
       const sum = old.reduce((a, d) => a + d.amount, 0);
-      out.push({ tone: 'tip', ico: '🤝', title: `Te deben ${money(sum)} hace más de 2 semanas`,
+      out.push({ tone: 'tip', ico: 'users', title: `Te deben ${money(sum)} hace más de 2 semanas`,
         text: `${old.slice(0, 3).map(d => d.person).join(', ')}${old.length > 3 ? ' y otros' : ''}. Abre Deudas y toca "Recordar" para mandarles un mensaje.` });
+    }
+    // Ahorro inteligente: recordar ahorrar cuando entra dinero
+    const plan = savingsPlan();
+    const saved = savedThisMonth(mk);
+    const goAhorros = { label: 'Ir a Ahorros', attr: 'data-open-goals' };
+    if (plan) {
+      const target = round1000(plan.inc * plan.pct);
+      const salaryIn = txnsOfMonth(mk).filter(isSalaryTxn).reduce((a, t) => a + t.amount, 0);
+      const gotPaid = salaryIn >= plan.inc * 0.5 || totals(mk).income >= plan.inc * 0.8;
+      if (gotPaid && saved < target) {
+        out.unshift({ tone: 'good', ico: 'piggy', title: saved ? 'Te falta poco para tu ahorro del mes' : 'Llegó tu sueldo: ahorra primero',
+          text: `Aparta ${money(target - saved)} ahora (${Math.round(plan.pct * 100)}% de tu sueldo). Ahorrar apenas te pagan es lo que mejor funciona.`, act: goAhorros });
+      }
+    }
+    // Te entró dinero en los últimos 3 días (que no es el sueldo): sugerir guardar una parte
+    const since = shiftDay(todayISO(), -3);
+    const recentIn = state.txns.filter(t => t.type === 'ingreso' && countable(t) && !isSalaryTxn(t) && t.date >= since && t.date <= todayISO());
+    const recentSum = recentIn.reduce((a, t) => a + t.amount, 0);
+    const savedRecent = state.txns.filter(t => t.goalId && t.date >= since).reduce((a, t) => a + t.amount, 0) +
+      state.goals.reduce((a, g) => a + (g.moves || []).filter(m => m.date >= since && m.amount > 0).reduce((s, m) => s + m.amount, 0), 0);
+    if (recentSum >= 30000 && savedRecent < recentSum * 0.2) {
+      out.unshift({ tone: 'good', ico: 'trend', title: `Te entraron ${money(recentSum)}`,
+        text: `Aumentó el dinero en tu cuenta. Si guardas el 20% (${money(round1000(recentSum * 0.2))}) avanzas en tus ahorros sin notarlo.`, act: goAhorros });
+    }
+    // Sin sueldo configurado pero con un ingreso regular detectado
+    if (!state.salary) {
+      const d = detectSalary();
+      if (d) out.push({ tone: 'tip', ico: 'briefcase', title: `¿Tu sueldo es de ${money(d.amount)}?`,
+        text: `Lo vimos en ${d.months} meses, cerca del día ${d.day}. Confírmalo para que se anote solo y Lukas calcule cuánto ahorrar.`, act: { label: 'Confirmar sueldo', attr: 'data-open-salary' } });
     }
   }
 
   if (total === 0) {
-    out.push({ tone: 'tip', ico: '📭', title: 'Sin gastos este mes', text: 'Aún no hay gastos registrados en este mes.' });
+    out.push({ tone: 'tip', ico: 'inbox', title: 'Sin gastos este mes', text: 'Aún no hay gastos registrados en este mes.' });
   }
 
   // 1) Dónde recortar rinde más: categorías prescindibles
@@ -489,19 +527,19 @@ function computeInsights(mk) {
       .map(x => `${x.c.emoji} ${x.c.name} (${money(x.saving)})`).join(' · ');
     out.push({ tone: 'tip', ico: t.c.emoji, title: `Donde más rinde recortar: ${t.c.name}`, text, extra: others ? `También podrías ahorrar en: ${others}` : '' });
   } else if (total > 0 && !state.cats.some(c => c.optional && c.type === 'gasto')) {
-    out.push({ tone: 'tip', ico: '⭐', title: 'Marca tus gastos prescindibles', text: 'En Ajustes → Categorías marca con ⭐ las que son gustos (como Diversión) para que las recomendaciones apunten ahí.' });
+    out.push({ tone: 'tip', ico: 'bulb', title: 'Marca tus gastos prescindibles', text: 'En Ajustes → Categorías marca con ⭐ las que son gustos (como Diversión) para que las recomendaciones apunten ahí.' });
   }
 
   // 2) Presupuesto total
   if (state.monthlyBudget > 0 && total > 0) {
     if (total > state.monthlyBudget) {
-      out.push({ tone: 'warn', ico: '🚨', title: 'Te pasaste del presupuesto', text: `Llevas ${money(total)}, ${money(total - state.monthlyBudget)} sobre tu presupuesto de ${money(state.monthlyBudget)}.` });
+      out.push({ tone: 'warn', ico: 'alert', title: 'Te pasaste del presupuesto', text: `Llevas ${money(total)}, ${money(total - state.monthlyBudget)} sobre tu presupuesto de ${money(state.monthlyBudget)}.` });
     } else if (canProject) {
       const p = project(total);
       if (p > state.monthlyBudget * 1.02) {
-        out.push({ tone: 'warn', ico: '📈', title: 'Vas rápido este mes', text: `A este ritmo gastarás ${money(p)}, unos ${money(p - state.monthlyBudget)} sobre tu presupuesto. Para cumplirlo puedes gastar ${money((state.monthlyBudget - total) / Math.max(1, dim - day))} por día el resto del mes.` });
+        out.push({ tone: 'warn', ico: 'trend', title: 'Vas rápido este mes', text: `A este ritmo gastarás ${money(p)}, unos ${money(p - state.monthlyBudget)} sobre tu presupuesto. Para cumplirlo puedes gastar ${money((state.monthlyBudget - total) / Math.max(1, dim - day))} por día el resto del mes.` });
       } else {
-        out.push({ tone: 'good', ico: '✅', title: 'Vas bien', text: `Proyectas cerrar el mes en ${money(p)}, dentro de tu presupuesto de ${money(state.monthlyBudget)}.` });
+        out.push({ tone: 'good', ico: 'check', title: 'Vas bien', text: `Proyectas cerrar el mes en ${money(p)}, dentro de tu presupuesto de ${money(state.monthlyBudget)}.` });
       }
     }
   }
@@ -521,7 +559,7 @@ function computeInsights(mk) {
   const smalls = txnsOfMonth(mk).filter(t => t.type === 'gasto' && t.amount <= SMALL_PURCHASE && t.cat !== 'transfer' && t.cat !== 'transporte');
   if (smalls.length >= 6) {
     const s = smalls.reduce((a, t) => a + t.amount, 0);
-    out.push({ tone: 'tip', ico: '🪙', title: 'Las compras chicas suman', text: `Hiciste ${smalls.length} compras de menos de ${money(SMALL_PURCHASE)} que suman ${money(s)}.` });
+    out.push({ tone: 'tip', ico: 'coins', title: 'Las compras chicas suman', text: `Hiciste ${smalls.length} compras de menos de ${money(SMALL_PURCHASE)} que suman ${money(s)}.` });
   }
 
   // 5) Mayor alza en categorías necesarias
@@ -534,10 +572,10 @@ function computeInsights(mk) {
     }
     if (best) out.push({ tone: 'tip', ico: best.c.emoji, title: `${best.c.name} subió`, text: `${canProject ? 'Proyectas' : 'Llevas'} ${money(best.diff)} más que tu promedio en ${best.c.name}. Revisa si fue algo puntual.` });
   } else if (total > 0) {
-    out.push({ tone: 'tip', ico: '📅', title: 'Aprendiendo tus hábitos', text: 'Cuando tengas al menos un mes completo registrado podré comparar con tu promedio y darte recomendaciones más precisas.' });
+    out.push({ tone: 'tip', ico: 'calendar', title: 'Aprendiendo tus hábitos', text: 'Cuando tengas al menos un mes completo registrado podré comparar con tu promedio y darte recomendaciones más precisas.' });
   }
 
-  if (!out.length) out.push({ tone: 'good', ico: '👌', title: 'Todo en orden', text: 'No veo nada fuera de lo normal este mes.' });
+  if (!out.length) out.push({ tone: 'good', ico: 'check', title: 'Todo en orden', text: 'No veo nada fuera de lo normal este mes.' });
   return out;
 }
 
@@ -562,6 +600,7 @@ function showView(v) {
   try { sessionStorage.setItem('mb:view', v); } catch {}
   window.scrollTo(0, 0);
   render();
+  coach('view-' + v);
 }
 
 function render() {
@@ -660,7 +699,7 @@ function renderInicio() {
   const isCurrent = currentMonth === monthOf(todayISO());
   const days = isCurrent ? new Date().getDate() : daysInMonth(currentMonth);
   $('#heroLabel').textContent = `Gastado en ${MONTHS[+currentMonth.slice(5) - 1]}`;
-  $('#heroSpent').textContent = money(spent);
+  countUp($('#heroSpent'), spent);
 
   // Tarjeta "Organiza tus gastos": solo si hay gastos en "Otros gastos"
   const pending = organizeCount();
@@ -686,8 +725,8 @@ function renderInicio() {
     : `
       <span>Disponible del mes</span>
       <strong>—</strong>
-      <em>Registra tu sueldo para saber cuánto te queda</em>
-      <button type="button" class="add-income" data-add-income>+ Registrar sueldo</button>`;
+      <em>Configura tu sueldo y Lukas lo anotará solo cada mes</em>
+      <button type="button" class="add-income" data-add-income>Configurar sueldo</button>`;
 
   // Gasto semanal
   if (isCurrent) {
@@ -734,8 +773,9 @@ function renderInicio() {
 
   $('#insights').innerHTML = computeInsights(currentMonth).map(i => `
     <div class="insight ${i.tone}">
-      <div class="ico">${esc(i.ico)}</div>
-      <div><strong>${esc(i.title)}</strong><p>${esc(i.text)}</p>${i.extra ? `<div class="extra">${esc(i.extra)}</div>` : ''}</div>
+      <div class="ico">${icoHtml(i.ico)}</div>
+      <div class="grow"><strong>${esc(i.title)}</strong><p>${esc(i.text)}</p>${i.extra ? `<div class="extra">${esc(i.extra)}</div>` : ''}
+        ${i.act ? `<button type="button" class="btn small primary ins-act" ${i.act.attr}>${esc(i.act.label)}</button>` : ''}</div>
     </div>`).join('');
 
   const by = spentByCat(currentMonth);
@@ -926,6 +966,7 @@ function renderAjustes() {
   if (document.activeElement !== $('#profileName')) $('#profileName').value = state.profileName || '';
   renderAbout();
   updateInstallUI();
+  $('#salarySummary').textContent = salarySummaryText();
   $('#monthlyBudget').value = state.monthlyBudget ? money(state.monthlyBudget) : '';
   const sections = ['gasto', 'ingreso'].map(type => `
     <div class="group-label">${type === 'gasto' ? 'Gastos' : 'Ingresos'}</div>
@@ -1629,7 +1670,8 @@ function finishImports() {
   if (d.skipped) parts.push(`${d.skipped} ${d.skipped === 1 ? 'cartola omitida' : 'cartolas omitidas'}`);
   // Movimientos entre tus cuentas (ej. de CuentaRUT a Mercado Pago): se marcan para no contarlos doble
   const internal = d.added ? applyInternalRules() + detectInternal() : 0;
-  if (internal) { save(); parts.push(`🔄 ${internal} entre tus cuentas (no cuentan)`); }
+  if (internal) { save(); parts.push(`${internal} entre tus cuentas (no cuentan)`); }
+  if (d.added) reconcileSalary();   // el sueldo real de la cartola reemplaza al anotado solo
   toast((d.files > 1 ? `${d.files} cartolas: ` : '') + parts.join(' · '));
   if (d.added) showView('movs'); else render();
 }
@@ -2401,7 +2443,7 @@ function renderFixed() {
       const paidN = Math.min(f.total, Math.max(0, cuotaNum(f) - 1 + (paid ? 1 : 0)));
       const card = state.accounts.length > 1 || f.account ? accById(f.account || state.accounts[0].id) : null;
       return `<div class="fx-item cuota ${done ? 'done' : ''}" data-fx="${esc(f.id)}">
-        <span class="bubble" style="--c:${esc(c.color)}">💳</span>
+        <span class="bubble" style="--c:#3b7dd8">${icon('card')}</span>
         <div class="grow"><b>${esc(f.name)}</b>
           <span>${notYet ? `Empieza en ${monthYear(f.startMonth)}` : done ? '✓ Terminada' : `Cuota ${n} de ${f.total}`} · ${money(f.amount)}${card ? ` · ${esc(card.emoji)} ${esc(card.name)}` : ''}</span>
           <div class="track"><div class="fill" style="width:${paidN / f.total * 100}%"></div></div>
@@ -2505,37 +2547,6 @@ function updateIntLearn() {
       ? `Hacer lo mismo con <b>otros ${others} ${others === 1 ? 'movimiento' : 'movimientos'}</b> que dicen «${esc(kw)}» (y con los que vengan)`
       : `Recordarlo: lo que diga «${esc(kw)}» en próximas cartolas será entre mis cuentas`;
 }
-function goalPace(g) {
-  const left = Math.max(0, g.target - goalSaved(g));
-  if (!g.deadline || !left) return '';
-  const days = daysUntil(g.deadline);
-  if (days <= 0) return `La fecha ya pasó · faltan ${money(left)}`;
-  const weeks = Math.max(1, days / 7);
-  return `Guarda ${money(Math.ceil(left / weeks / 100) * 100)} por semana para llegar el ${fmtDate(g.deadline)}`;
-}
-function renderGoals() {
-  $('#glList').innerHTML = state.goals.length ? state.goals.map(g => {
-    const s = goalSaved(g), p = Math.min(100, g.target ? s / g.target * 100 : 0), done = s >= g.target;
-    return `<div class="goal-item ${done ? 'done' : ''}" data-goal="${esc(g.id)}">
-      <div class="gl-head"><span class="gl-emo">${esc(g.emoji || '🎯')}</span>
-        <div class="grow"><b>${esc(g.name)}</b><span>${money(s)} de ${money(g.target)}${done ? ' · ¡Lograda! 🎉' : ''}</span></div>
-        <span class="gl-pct">${Math.floor(p)}%</span></div>
-      <div class="track"><div class="fill" style="width:${p}%"></div></div>
-      ${!done ? `<p class="muted small" style="margin:4px 0 0">${esc(goalPace(g) || `Te faltan ${money(g.target - s)}`)}</p>` : ''}
-      ${goalTxns(g).length ? `<p class="muted small" style="margin:2px 0 0">Incluye ${goalTxns(g).length} ${goalTxns(g).length === 1 ? 'movimiento marcado' : 'movimientos marcados'} como ahorro</p>` : ''}
-      <div class="row" style="margin-top:10px">
-        <button type="button" class="btn small primary grow" data-goal-add>＋ Abonar</button>
-        <button type="button" class="btn small grow" data-goal-sub ${s ? '' : 'disabled'}>− Sacar</button>
-        <button type="button" class="x-btn" data-goal-del aria-label="Eliminar meta">✕</button>
-      </div>
-    </div>`;
-  }).join('') : `<div class="empty"><span class="big">🎯</span>Crea tu primera meta: vacaciones, un celular nuevo, un fondo de emergencia…</div>`;
-}
-function goalsSummary() {
-  if (!state.goals.length) return 'Crear';
-  const t = state.goals.reduce((a, g) => a + g.target, 0), s = state.goals.reduce((a, g) => a + Math.min(goalSaved(g), g.target), 0);
-  return `${state.goals.length} · ${Math.floor(t ? s / t * 100 : 0)}%`;
-}
 
 /* =========================================================
    7) DEUDAS
@@ -2612,24 +2623,24 @@ function renderAvailable() {
       ${availOpen === id ? `<div class="av-list">${list.map(txRow).join('')}</div>` : ''}
     </div>`;
   $('#avBody').innerHTML = `
-    <div class="av-section"><div class="av-sec-head"><span>➕ Entró</span><b class="pos">${money(income)}</b></div>
+    <div class="av-section"><div class="av-sec-head"><span>Entró</span><b class="pos">${money(income)}</b></div>
       ${inRows.length ? inRows.map(g => group('in:' + g.key, esc(g.cat.emoji), g.label, `${g.cat.name} · ${g.list.length} ${g.list.length === 1 ? 'movimiento' : 'movimientos'}`, g.total, '+', g.list)).join('') : '<p class="muted small">No hay ingresos este mes.</p>'}
     </div>
-    <div class="av-section"><div class="av-sec-head"><span>➖ Salió</span><b class="neg">−${money(spent)}</b></div>
+    <div class="av-section"><div class="av-sec-head"><span>Salió</span><b class="neg">−${money(spent)}</b></div>
       ${outRows.length ? outRows.map(([id, v]) => {
         const c = catById(id); const list = txnsOfMonth(mk).filter(t => t.type === 'gasto' && t.cat === id).sort((a, b) => b.amount - a.amount);
         return group('out:' + id, esc(c.emoji), c.name, `${list.length} ${list.length === 1 ? 'gasto' : 'gastos'} · ${Math.round(v / (spent || 1) * 100)}%`, v, '−', list);
       }).join('') : '<p class="muted small">No hay gastos este mes.</p>'}
     </div>
-    ${goalRows.length ? `<div class="av-section"><div class="av-sec-head"><span>🎯 Ahorrado</span><b>−${money(saved)}</b></div>
-      ${goalRows.map(({ g, v }) => group('goal:' + g.id, esc(g.emoji || '🎯'), g.name, 'Ahorro para tu meta', v, '−', state.txns.filter(t => t.goalId === g.id && monthOf(t.date) === mk))).join('')}</div>` : ''}
-    ${adj ? `<div class="av-section"><div class="av-sec-head"><span>✏️ Ajuste manual</span><b class="${adj > 0 ? 'pos' : 'neg'}">${adj > 0 ? '+' : '−'}${money(Math.abs(adj))}</b></div>
+    ${goalRows.length ? `<div class="av-section"><div class="av-sec-head"><span>Ahorrado</span><b>−${money(saved)}</b></div>
+      ${goalRows.map(({ g, v }) => group('goal:' + g.id, esc(g.emoji || '🎯'), g.name, 'Ahorro', v, '−', state.txns.filter(t => t.goalId === g.id && monthOf(t.date) === mk))).join('')}</div>` : ''}
+    ${adj ? `<div class="av-section"><div class="av-sec-head"><span>Ajuste manual</span><b class="${adj > 0 ? 'pos' : 'neg'}">${adj > 0 ? '+' : '−'}${money(Math.abs(adj))}</b></div>
       <p class="muted small" style="margin:4px 2px">Diferencia que ingresaste para que el disponible calce con lo que tienes. <button type="button" class="link" id="avAdjClear">Quitar ajuste</button></p></div>` : ''}
     <div class="av-result">
       <span>${money(income)} entraron − ${money(spent)} gastados${saved ? ` − ${money(saved)} ahorrados` : ''}${adj ? ` ${adj > 0 ? '+' : '−'} ${money(Math.abs(adj))} de ajuste` : ''}</span>
       <b class="${left >= 0 ? 'pos' : 'neg'}">= ${money(left)} disponibles</b>
     </div>
-    <button type="button" class="btn block" id="avAdjust" style="margin-top:10px">✏️ Ajustar el disponible</button>`;
+    <button type="button" class="btn block" id="avAdjust" style="margin-top:10px">Ajustar el disponible</button>`;
 }
 function adjustAvailable() {
   const mk = currentMonth;
@@ -2644,6 +2655,400 @@ function adjustAvailable() {
   toast(`✏️ Disponible ajustado a ${money(real)}`);
 }
 function openAvailable() { availOpen = null; renderAvailable(); $('#availDialog').showModal(); }
+
+/* =========================================================
+   ÍCONOS (reemplazan emojis en la interfaz)
+   ========================================================= */
+const ICONS = new Set(['repeat', 'piggy', 'users', 'card', 'alert', 'check', 'spark', 'trend', 'calendar', 'bell', 'lock', 'folder', 'bulb',
+  'briefcase', 'target', 'wallet', 'chart', 'trash', 'arrow', 'coins', 'inbox', 'plus', 'upload', 'phone', 'info', 'down']);
+const icon = name => `<svg class="i"><use href="#i-${name}"/></svg>`;
+// Un ícono de la lista o, si no está, el texto tal cual (emoji de una categoría)
+const icoHtml = v => ICONS.has(v) ? icon(v) : esc(v);
+const round1000 = n => Math.max(0, Math.round(n / 1000) * 1000);
+const ceil1000 = n => Math.max(0, Math.ceil(n / 1000) * 1000);
+
+/* =========================================================
+   SUELDO: sí / no, monto y día → se anota solo cada mes
+   state.salary = { has, amount, day, account, auto, since }
+   ========================================================= */
+const sueldoCat = () => (catsOf('ingreso').find(c => c.id === 'sueldo') || catsOf('ingreso')[0])?.id;
+const isSalaryTxn = t => t.type === 'ingreso' && (t.salaryAuto || t.cat === 'sueldo');
+function autoAddSalary() {
+  const s = state.salary;
+  if (!s || !s.has || !s.auto || !s.amount) return 0;
+  const today = todayISO(), mk = monthOf(today);
+  const date = `${mk}-${pad(Math.min(s.day || 1, daysInMonth(mk)))}`;
+  if (date > today || (s.since && mk < s.since)) return 0;
+  if (txnsOfMonthAll(mk).some(isSalaryTxn)) return 0;   // ya está (anotado o importado)
+  state.txns.push({ id: uid(), date, amount: s.amount, type: 'ingreso', cat: sueldoCat(), desc: 'Sueldo', account: s.account || state.accounts[0].id,
+    src: 'sueldo', salaryAuto: true, created: Date.now() });
+  save();
+  return 1;
+}
+// Si después importas la cartola con el sueldo real, se quita el que Lukas anotó solo ese mes
+function reconcileSalary() {
+  const autos = state.txns.filter(t => t.salaryAuto);
+  let n = 0;
+  for (const a of autos) {
+    const real = state.txns.some(t => t !== a && !t.salaryAuto && t.type === 'ingreso' && monthOf(t.date) === monthOf(a.date)
+      && (t.cat === 'sueldo' || Math.abs(t.amount - a.amount) <= a.amount * 0.15));
+    if (real) { state.txns = state.txns.filter(t => t !== a); n++; }
+  }
+  if (n) save();
+  return n;
+}
+// Sueldo regular detectado en tus movimientos (al menos 2 meses parecidos)
+function detectSalary() {
+  const cur = monthOf(todayISO());
+  const byKey = new Map();
+  for (const t of state.txns) {
+    if (t.type !== 'ingreso' || t.internal || t.salaryAuto || t.amount < 100000) continue;
+    const mk = monthOf(t.date); if (mk > cur || mk < shiftMonth(cur, -6)) continue;
+    const key = t.cat === 'sueldo' ? '§sueldo' : fixedKey(t.desc);
+    if (!key) continue;
+    const g = byKey.get(key) || new Map();
+    const m = g.get(mk) || { amount: 0, day: +t.date.slice(8) };
+    m.amount += t.amount; g.set(mk, m); byKey.set(key, g);
+  }
+  let best = null;
+  for (const [key, months] of byKey) {
+    if (months.size < 2) continue;
+    const vals = [...months.values()].map(m => m.amount).sort((a, b) => a - b);
+    const med = vals[Math.floor(vals.length / 2)];
+    const regular = vals.filter(v => Math.abs(v - med) <= med * 0.25).length;
+    if (regular < 2) continue;
+    const days = [...months.values()].map(m => m.day).sort((a, b) => a - b);
+    const cand = { amount: round1000(med), day: days[Math.floor(days.length / 2)], months: regular, isSueldo: key === '§sueldo' };
+    if (!best || cand.isSueldo > best.isSueldo || (cand.isSueldo === best.isSueldo && cand.amount > best.amount)) best = cand;
+  }
+  return best;
+}
+// Lo que Lukas usa como "tu sueldo" para los cálculos
+function salaryBase() {
+  const s = state.salary;
+  if (s?.has && s.amount) return { amount: s.amount, day: s.day, source: 'config' };
+  const d = detectSalary();
+  return d ? { amount: d.amount, day: d.day, source: 'detected', months: d.months } : null;
+}
+function salarySummaryText() {
+  const s = state.salary;
+  if (s?.has && s.amount) return `${money(s.amount)} el día ${s.day} de cada mes${s.auto ? ' · se anota solo' : ''}`;
+  if (s && s.has === false) return 'Sin sueldo fijo. Lukas calcula tus ahorros con lo que te entra.';
+  const d = detectSalary();
+  return d ? `Lukas detectó un ingreso regular de unos ${money(d.amount)} (${d.months} meses). Confírmalo para que se anote solo.`
+           : 'Dile a Lukas cuánto y qué día te pagan para anotarlo solo cada mes.';
+}
+let slHas = true;
+function openSalary() {
+  const s = state.salary || {}, d = detectSalary();
+  slHas = s.has !== false;
+  $('#slAmount').value = s.amount ? money(s.amount) : d ? money(d.amount) : '';
+  $('#slDay').value = s.day || d?.day || '';
+  $('#slAuto').checked = s.auto !== false;
+  $('#slAcc').innerHTML = accountOptions(s.account || state.accounts[0].id);
+  $('#slAccWrap').hidden = state.accounts.length < 2;
+  $('#slDetected').hidden = !(d && !s.amount);
+  if (d) $('#slDetected').innerHTML = `${icon('spark')}<span>Vimos un ingreso de unos <b>${money(d.amount)}</b> cerca del día <b>${d.day}</b> en ${d.months} meses. Lo dejamos listo; solo confirma.</span>`;
+  updateSalaryForm();
+  $('#salaryDialog').showModal();
+}
+function updateSalaryForm() {
+  $$('#slHas button').forEach(b => b.classList.toggle('active', (b.dataset.has === '1') === slHas));
+  $('#slFields').hidden = !slHas;
+  $('#slNoText').hidden = slHas;
+}
+function saveSalary() {
+  if (!slHas) {
+    state.salary = { has: false };
+    save(); $('#salaryDialog').close(); render(); toast('Listo: sin sueldo fijo'); return;
+  }
+  const amount = digits($('#slAmount').value), day = Math.min(31, Math.max(1, digits($('#slDay').value) || 0));
+  if (!amount || !digits($('#slDay').value)) { toast('Escribe cuánto recibes y qué día'); return; }
+  const prev = state.salary || {};
+  state.salary = { has: true, amount, day, account: state.accounts.length > 1 ? $('#slAcc').value : state.accounts[0].id,
+    auto: $('#slAuto').checked, since: prev.since || monthOf(todayISO()) };
+  // Cambió el monto: actualiza el sueldo que Lukas anotó solo este mes (si existe)
+  const mk = monthOf(todayISO());
+  state.txns.forEach(t => { if (t.salaryAuto && monthOf(t.date) === mk) { t.amount = amount; t.date = `${mk}-${pad(Math.min(day, daysInMonth(mk)))}`; } });
+  save();
+  const added = autoAddSalary();
+  $('#salaryDialog').close(); render();
+  toast(added ? `Sueldo guardado y anotado en ${MONTHS[+mk.slice(5) - 1]}` : 'Sueldo guardado: se anotará solo cada mes');
+}
+
+/* =========================================================
+   AHORROS: plan inteligente, % del sueldo, cuotas por ahorro
+   ========================================================= */
+// Gasto promedio de los últimos meses completos con datos
+function avgMonthlySpent() {
+  const cur = monthOf(todayISO()); const vals = [];
+  for (let i = 1; i <= 6 && vals.length < 3; i++) { const m = shiftMonth(cur, -i); if (monthHasData(m)) vals.push(totals(m).spent); }
+  return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+}
+// Ahorrado en un mes: movimientos marcados como ahorro + abonos hechos ese mes
+const savedThisMonth = (mk = monthOf(todayISO())) => savedInMonth(mk) +
+  state.goals.reduce((a, g) => a + (g.moves || []).filter(m => monthOf(m.date) === mk).reduce((s, m) => s + m.amount, 0), 0);
+const totalSaved = () => state.goals.reduce((a, g) => a + goalSaved(g), 0);
+const FIT = { comodo: 'Cómodo', justo: 'Justo', exigente: 'Exigente' };
+function fitOf(amount, inc, capacity) {
+  if (capacity > 0) return amount <= capacity * 0.6 ? 'comodo' : amount <= capacity ? 'justo' : 'exigente';
+  return amount <= inc * 0.1 ? 'comodo' : amount <= inc * 0.2 ? 'justo' : 'exigente';
+}
+function savingsPlan() {
+  const base = salaryBase();
+  if (!base) return null;
+  const inc = base.amount, spend = avgMonthlySpent();
+  const capacity = spend ? inc - spend : 0;
+  const plans = [['suave', 'Suave', 0.1], ['equilibrado', 'Equilibrado', 0.2], ['ambicioso', 'Ambicioso', 0.3]]
+    .map(([id, name, pct]) => { const amount = round1000(inc * pct); return { id, name, pct, amount, fit: fitOf(amount, inc, capacity) }; });
+  const rec = plans.filter(p => p.fit === 'comodo').pop() || plans.find(p => p.fit === 'justo') || plans[0];
+  const pct = state.savePlan?.pct ?? rec.pct;
+  return { base, inc, spend, capacity, plans, rec, pct, amount: round1000(inc * pct) };
+}
+// Opciones de cuotas para llegar a un ahorro, acomodadas a tu sueldo
+function goalOptionsFor(g, plan) {
+  const left = Math.max(0, g.target - goalSaved(g));
+  if (!left) return [];
+  const opts = [3, 6, 9, 12, 18, 24, 36].map(n => ({ n, amount: ceil1000(left / n) }));
+  if (!plan) return opts.filter(o => [3, 6, 12].includes(o.n));
+  const fit = o => fitOf(o.amount, plan.inc, plan.capacity);
+  // Lo más rápido que siga siendo cómodo, uno justo y uno más holgado
+  const comodos = opts.filter(o => fit(o) === 'comodo');
+  const pick = [opts.filter(o => fit(o) === 'justo').shift() || opts[0], comodos[0], comodos[2] || comodos[1] || opts[opts.length - 1]]
+    .filter(Boolean).filter((o, i, a) => a.findIndex(x => x.n === o.n) === i).sort((a, b) => a.n - b.n);
+  return pick.slice(0, 3).map(o => ({ ...o, fit: fit(o) }));
+}
+function goalPace(g) {
+  const left = Math.max(0, g.target - goalSaved(g));
+  if (!g.target) return g.monthly ? `Plan: ${money(g.monthly)} al mes` : '';
+  if (!left) return '';
+  if (g.monthly) return `Plan: ${money(g.monthly)} al mes · llegas en ${monthYear(shiftMonth(monthOf(todayISO()), Math.ceil(left / g.monthly) - 1))}`;
+  if (!g.deadline) return '';
+  const days = daysUntil(g.deadline);
+  if (days <= 0) return `La fecha ya pasó · faltan ${money(left)}`;
+  const months = Math.max(1, days / 30.4);
+  return `Guarda ${money(ceil1000(left / months))} al mes para llegar el ${fmtDate(g.deadline)}`;
+}
+let svPct = null;          // % elegido en el control (antes de guardar)
+let glOpen = null;         // ahorro con las opciones de cuotas abiertas
+function renderSavePlan() {
+  const plan = savingsPlan();
+  const mk = monthOf(todayISO());
+  const saved = savedThisMonth(mk);
+  $('#svTotal').innerHTML = `<span>Tienes ahorrado</span><b>${money(totalSaved())}</b>${saved ? `<em>+${money(saved)} este mes</em>` : ''}`;
+  if (!plan) {
+    $('#svPlan').innerHTML = `<div class="sv-card">
+      <div class="sv-head">${icon('briefcase')}<div><b>Activa tu plan de ahorro</b><span>Cuéntale a Lukas tu sueldo y te dirá cuánto ahorrar cada mes, sin ahogarte.</span></div></div>
+      <button type="button" class="btn primary block" data-open-salary>Configurar sueldo</button></div>`;
+    return;
+  }
+  if (svPct === null) svPct = Math.round(plan.pct * 100);
+  const amount = round1000(plan.inc * svPct / 100);
+  const fit = fitOf(amount, plan.inc, plan.capacity);
+  const goalMonthly = state.goals.reduce((a, g) => a + (g.monthly || 0), 0);
+  const target = round1000(plan.inc * plan.pct);
+  const progress = target ? Math.min(100, saved / target * 100) : 0;
+  $('#svPlan').innerHTML = `<div class="sv-card">
+    <div class="sv-head">${icon('spark')}<div>
+      <b>Tu plan: ${money(target)} al mes</b>
+      <span>${plan.base.source === 'detected' ? `Sueldo regular detectado: ${money(plan.inc)}` : `Sueldo: ${money(plan.inc)}`}${plan.spend ? ` · gastas en promedio ${money(plan.spend)}` : ''}</span>
+    </div></div>
+    <div class="sv-month"><div class="row between"><span>Este mes</span><b>${money(saved)} de ${money(target)}</b></div>
+      <div class="track"><div class="fill" style="width:${progress}%"></div></div>
+      <small>${saved >= target ? '¡Cumpliste tu plan de este mes!' : `Te faltan ${money(target - saved)} para cumplirlo`}</small></div>
+    <div class="sv-plans">${plan.plans.map(p => `
+      <button type="button" class="sv-plan ${Math.round(p.pct * 100) === svPct ? 'active' : ''}" data-sv-pct="${Math.round(p.pct * 100)}">
+        <span>${p.name}${p.id === plan.rec.id ? '<i>Recomendado</i>' : ''}</span><b>${Math.round(p.pct * 100)}%</b><em>${money(p.amount)}</em><small class="fit ${p.fit}">${FIT[p.fit]}</small>
+      </button>`).join('')}</div>
+    <div class="sv-slider">
+      <div class="row between"><span>Ahorrar el</span><b><span id="svPctLbl">${svPct}</span>% de tu sueldo</b></div>
+      <input type="range" id="svRange" min="1" max="50" step="1" value="${svPct}" style="--p:${(svPct - 1) / 49 * 100}%">
+      <div class="row between sv-amt"><b id="svAmt">${money(amount)}</b><small class="fit ${fit}" id="svFit">${FIT[fit]}</small></div>
+    </div>
+    <div class="sv-to"><label>Mandarlo a<select id="svGoal">${state.goals.map(g => `<option value="${esc(g.id)}">${esc(g.emoji || '🎯')} ${esc(g.name)}</option>`).join('')}<option value="__new">Ahorro general (nuevo)</option></select></label></div>
+    <div class="row">
+      <button type="button" class="btn grow" id="svSavePlan">Usar como mi plan</button>
+      <button type="button" class="btn primary grow" id="svSendNow">Ahorrar ${money(amount)}</button>
+    </div>
+    <p class="muted small" style="margin:8px 0 0">"Ahorrar" lo descuenta de tu disponible del mes y lo suma a tus ahorros.${goalMonthly ? ` Tus ahorros con plan piden ${money(goalMonthly)} al mes.` : ''}</p>
+  </div>`;
+}
+function updateSvSlider(v) {
+  const plan = savingsPlan(); if (!plan) return;
+  svPct = v;
+  const amount = round1000(plan.inc * v / 100), fit = fitOf(amount, plan.inc, plan.capacity);
+  $('#svPctLbl').textContent = v;
+  $('#svAmt').textContent = money(amount);
+  $('#svFit').textContent = FIT[fit]; $('#svFit').className = 'fit ' + fit;
+  $('#svSendNow').textContent = `Ahorrar ${money(amount)}`;
+  $$('.sv-plan').forEach(b => b.classList.toggle('active', +b.dataset.svPct === v));
+  $('#svRange').style.setProperty('--p', `${(v - 1) / 49 * 100}%`);
+}
+// Manda un monto a un ahorro: queda como movimiento "ahorro" (sale del disponible del mes)
+function sendToSavings(amount, goalId, desc) {
+  let g = state.goals.find(x => x.id === goalId);
+  if (!g) {
+    g = state.goals.find(x => x.general) || { id: 'gl_' + uid(), name: 'Ahorro general', emoji: '🏦', target: 0, general: true, moves: [], created: todayISO() };
+    if (!state.goals.includes(g)) state.goals.push(g);
+  }
+  state.txns.push({ id: uid(), date: todayISO(), amount, type: 'gasto', cat: otrosId() || catsOf('gasto')[0].id, desc: desc || `Ahorro para ${g.name}`,
+    account: state.salary?.account || state.accounts[0].id, goalId: g.id, src: 'ahorro', created: Date.now() });
+  save();
+  return g;
+}
+function renderGoals() {
+  renderSavePlan();
+  const plan = savingsPlan();
+  $('#glList').innerHTML = state.goals.length ? state.goals.map(g => {
+    const s = goalSaved(g), open = !g.target, p = open ? 0 : Math.min(100, s / g.target * 100), done = !open && s >= g.target;
+    const opts = !done && !open ? goalOptionsFor(g, plan) : [];
+    return `<div class="goal-item ${done ? 'done' : ''}" data-goal="${esc(g.id)}">
+      <div class="gl-head"><span class="gl-emo">${esc(g.emoji || '🎯')}</span>
+        <div class="grow"><b>${esc(g.name)}</b><span>${open ? `${money(s)} ahorrados · sin meta fija` : `${money(s)} de ${money(g.target)}`}${done ? ' · ¡Lograda!' : ''}</span></div>
+        ${open ? '' : `<span class="gl-pct">${Math.floor(p)}%</span>`}</div>
+      ${open ? '' : `<div class="track"><div class="fill" style="width:${p}%"></div></div>`}
+      ${!done ? `<p class="muted small" style="margin:6px 0 0">${esc(goalPace(g) || (open ? 'Abona cuando quieras' : `Te faltan ${money(g.target - s)}`))}</p>` : ''}
+      ${opts.length ? `<button type="button" class="gl-plan-btn" data-goal-plans>${glOpen === g.id ? 'Ocultar cuotas' : g.monthly ? 'Cambiar cuota mensual' : '¿En cuántas cuotas llego?'}</button>
+        ${glOpen === g.id ? `<div class="gl-opts">${opts.map(o => `<button type="button" class="gl-opt ${g.monthly === o.amount ? 'active' : ''}" data-goal-pick="${o.amount}">
+          <b>${money(o.amount)}<small>/mes</small></b><span>${o.n} meses · hasta ${monthYear(shiftMonth(monthOf(todayISO()), o.n - 1))}</span>${o.fit ? `<small class="fit ${o.fit}">${FIT[o.fit]}</small>` : ''}</button>`).join('')}</div>` : ''}` : ''}
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="btn small primary grow" data-goal-add>Abonar${g.monthly ? ` ${money(g.monthly)}` : ''}</button>
+        <button type="button" class="btn small grow" data-goal-sub ${s ? '' : 'disabled'}>Sacar</button>
+        <button type="button" class="x-btn" data-goal-del aria-label="Eliminar ahorro">✕</button>
+      </div>
+    </div>`;
+  }).join('') : `<div class="empty"><span class="big">${icon('piggy')}</span>Crea tu primer ahorro: vacaciones, un celular nuevo, un fondo de emergencia…</div>`;
+  // Atajos para crear un ahorro
+  const spend = avgMonthlySpent() || (plan ? plan.inc * 0.7 : 0);
+  const presets = [['🛟', 'Fondo de emergencia', spend ? round1000(spend * 3) : 0], ['✈️', 'Vacaciones', 0], ['📱', 'Celular nuevo', 0], ['🎓', 'Estudios', 0], ['🚗', 'Auto', 0]]
+    .filter(([, n]) => !state.goals.some(g => norm(g.name) === norm(n)));
+  $('#glPresets').innerHTML = presets.map(([e, n, t]) => `<button type="button" data-preset="${esc(n)}" data-emoji="${e}" data-target="${t}">${e} ${esc(n)}</button>`).join('');
+}
+function goalsSummary() {
+  if (!state.goals.length) { const p = savingsPlan(); return p ? `Plan ${money(p.amount)}` : 'Crear'; }
+  return money(totalSaved());
+}
+
+/* =========================================================
+   TUTORIAL de bienvenida + MINI TUTORIALES por sección
+   (cada sección/función nueva debe traer su mini tutorial)
+   ========================================================= */
+const TOUR_KEY = 'lukas:tour';
+const COACH_KEY = 'lukas:coach';
+const TOUR = [
+  { art: 'logo', title: 'Bienvenido a Lukas', text: 'Tu dinero, claro y bajo control. Te muestro lo esencial en menos de un minuto.', extra: 'name' },
+  { art: 'plus', title: 'Anota en un toque', text: 'Con el botón + registras un gasto o un ingreso: escribe el monto, elige la categoría y listo.' },
+  { art: 'upload', title: 'O importa tu cartola', text: 'Carga el PDF, Excel o CSV de tu banco y Lukas ordena todos tus movimientos por categoría.' },
+  { art: 'briefcase', title: 'Tu sueldo, automático', text: 'Dile cuánto y qué día te pagan, y Lukas lo anotará solo cada mes.', extra: 'salary' },
+  { art: 'piggy', title: 'Ahorra con inteligencia', text: 'Lukas aprende de tus ingresos, te sugiere cuánto ahorrar y en cuántas cuotas llegar a cada meta. También te recuerda ahorrar cuando te entra dinero.' },
+  { art: 'lock', title: 'Privado de verdad', text: 'Todo se guarda solo en tu teléfono. Nadie más puede verlo. Cuando entres a una sección por primera vez, te explicaré para qué sirve.' },
+];
+let tourIdx = 0;
+const tourDone = () => { try { return localStorage.getItem(TOUR_KEY) === '1'; } catch { return true; } };
+function renderTour() {
+  const s = TOUR[tourIdx];
+  const art = s.art === 'logo'
+    ? '<img src="icons/icon.svg" alt="" width="84" height="84">'
+    : `<div class="tour-ico">${icon(s.art)}</div>`;
+  $('#tourArt').innerHTML = art;
+  $('#tourStep').textContent = `${tourIdx + 1} de ${TOUR.length}`;
+  $('#tourTitle').textContent = s.title;
+  $('#tourText').textContent = s.text;
+  const sal = state.salary || {}, det = detectSalary();
+  $('#tourExtra').innerHTML = s.extra === 'name'
+    ? `<label>¿Cómo te llamamos? (opcional)<input type="text" id="tourName" maxlength="20" placeholder="Tu nombre o alias" value="${esc(state.profileName || '')}" autocomplete="off"></label>`
+    : s.extra === 'salary'
+      ? `<div class="row"><label class="grow">Sueldo líquido<input type="text" inputmode="numeric" id="tourSal" placeholder="$0" value="${sal.amount ? money(sal.amount) : det ? money(det.amount) : ''}" autocomplete="off"></label>
+         <label style="width:96px">Día<input type="text" inputmode="numeric" id="tourDay" placeholder="1–31" value="${sal.day || det?.day || ''}" autocomplete="off"></label></div>
+         <label class="check"><input type="checkbox" id="tourNoSal" ${sal.has === false ? 'checked' : ''}><span>No tengo sueldo fijo</span></label>`
+      : '';
+  $('#tourDots').innerHTML = TOUR.map((_, i) => `<i class="${i === tourIdx ? 'on' : ''}"></i>`).join('');
+  $('#tourNext').textContent = tourIdx === TOUR.length - 1 ? 'Empezar' : 'Siguiente';
+  $('#tourSkip').hidden = tourIdx === TOUR.length - 1;
+  const card = $('#tourCard');
+  card.classList.remove('in'); void card.offsetWidth; card.classList.add('in');
+  const sa = $('#tourSal'); if (sa) sa.addEventListener('input', e => { const n = digits(e.target.value); e.target.value = n ? money(n) : ''; });
+}
+// Guarda lo que se escribió en el paso actual (nombre / sueldo)
+function tourCollect() {
+  const nm = $('#tourName');
+  if (nm) { const v = nm.value.trim(); state.profileName = v || null; save(); }
+  if ($('#tourSal')) {
+    if ($('#tourNoSal').checked) { state.salary = { has: false }; save(); }
+    else {
+      const amount = digits($('#tourSal').value), day = digits($('#tourDay').value);
+      if (amount && day) {
+        state.salary = { has: true, amount, day: Math.min(31, Math.max(1, day)), account: state.accounts[0].id, auto: true, since: monthOf(todayISO()) };
+        save(); autoAddSalary();
+      }
+    }
+  }
+}
+function openTour() {
+  tourIdx = 0; renderTour();
+  $('#tour').hidden = false;
+  document.documentElement.classList.add('modal-open');
+  requestAnimationFrame(() => $('#tour').classList.add('show'));
+}
+function closeTour() {
+  tourCollect();
+  try { localStorage.setItem(TOUR_KEY, '1'); } catch {}
+  $('#tour').classList.remove('show');
+  setTimeout(() => { $('#tour').hidden = true; document.documentElement.classList.toggle('modal-open', $$('dialog').some(d => d.open)); render(); coach('view-' + currentView); }, 300);
+}
+
+// Mini tutoriales: aparecen la primera vez que abres cada sección
+const COACH = {
+  'view-inicio': { icon: 'wallet', title: 'Tu resumen', text: 'Toca el monto gastado para ver tus movimientos. Abajo tienes tus gastos fijos, ahorros y deudas, y recomendaciones según cómo gastas.' },
+  'view-movs': { icon: 'inbox', title: 'Movimientos', text: 'Todo lo que entra y sale del mes. Busca, filtra por categoría o cuenta, y toca cualquier movimiento para editarlo o cambiar su categoría.' },
+  'view-analisis': { icon: 'chart', title: 'Análisis', text: 'Mira en qué se va tu dinero: toca un color del gráfico para ver el detalle, revisa cada semana y compara con tu promedio.' },
+  'view-ajustes': { icon: 'info', title: 'Ajustes', text: 'Aquí configuras tu sueldo, tus cuentas, categorías y presupuesto, importas cartolas y haces respaldos de tus datos.' },
+  fixedDialog: { icon: 'repeat', title: 'Gastos fijos', text: 'Lo que pagas todos los meses (arriendo, planes, suscripciones) y tus compras en cuotas. Lukas te avisa antes de cada cobro y puede anotarlos solo.' },
+  goalsDialog: { icon: 'piggy', title: 'Ahorros', text: 'Elige qué % de tu sueldo ahorrar y mándalo a tus ahorros con un toque. Crea varios ahorros y Lukas te propone en cuántas cuotas llegar a cada uno según tu sueldo.' },
+  debtsDialog: { icon: 'users', title: 'Deudas', text: 'Anota lo que te deben y lo que debes. Con "Recordar" le mandas un mensaje amable a quien te debe.' },
+  availDialog: { icon: 'wallet', title: 'Disponible del mes', text: 'Lo que te entró menos lo que gastaste y ahorraste. Toca cada fila para ver sus movimientos, o ajusta el monto si no calza con tu saldo real.' },
+  organizeDialog: { icon: 'folder', title: 'Organizar gastos', text: 'Elige una categoría para cada comercio. Lukas la recordará y clasificará solo tus próximas cartolas.' },
+  importDialog: { icon: 'upload', title: 'Importar cartola', text: 'Lukas detecta las columnas solo. Revisa la vista previa, elige de qué cuenta es la cartola y toca Importar. Los movimientos repetidos se omiten.' },
+  txnDialog: { icon: 'plus', title: 'Nuevo movimiento', text: 'Escribe el monto y elige la categoría. Usa Cantidad si compraste varias unidades. Si es un ahorro, elígelo en "Va a un ahorro".' },
+  salaryDialog: { icon: 'briefcase', title: 'Tu sueldo', text: 'Con tu sueldo y día de pago, Lukas lo anota solo cada mes y calcula cuánto puedes ahorrar. Si importas la cartola con el sueldo real, no se duplica.' },
+};
+function coachSeen() { try { return new Set(JSON.parse(localStorage.getItem(COACH_KEY) || '[]')); } catch { return new Set(); } }
+function coach(id) {
+  const c = COACH[id];
+  if (!c || !tourDone() || !$('#tour').hidden) return;
+  const seen = coachSeen();
+  if (seen.has(id)) return;
+  const host = $('#' + id);
+  if (!host || host.querySelector('.coach')) return;
+  const el = document.createElement('div');
+  el.className = 'coach';
+  el.innerHTML = `<div class="coach-ico">${icon(c.icon)}</div><div class="grow"><b>${esc(c.title)}</b><p>${esc(c.text)}</p>
+    <button type="button" class="btn small primary" data-coach-ok>Entendido</button></div>`;
+  el.querySelector('[data-coach-ok]').addEventListener('click', e => {
+    e.stopPropagation();
+    seen.add(id); try { localStorage.setItem(COACH_KEY, JSON.stringify([...seen])); } catch {}
+    el.classList.add('out'); setTimeout(() => el.remove(), 260);
+  });
+  if (host.tagName === 'DIALOG') {
+    const anchor = host.querySelector('.dlg-head, h3');
+    anchor ? anchor.after(el) : host.prepend(el);
+  } else host.prepend(el);
+}
+
+/* ---------- Número que sube animado (monto principal) ---------- */
+function countUp(el, value) {
+  const from = +(el.dataset.v || 0);
+  el.dataset.v = value;
+  if (from === value || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = money(value); return; }
+  const t0 = performance.now(), dur = 650;
+  cancelAnimationFrame(el._raf);
+  const step = now => {
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = money(from + (value - from) * e);
+    if (k < 1) el._raf = requestAnimationFrame(step);
+  };
+  el._raf = requestAnimationFrame(step);
+}
 
 /* ---------- Accesos en Inicio (Fijos / Metas / Deudas) ---------- */
 function renderTools() {
@@ -2675,7 +3080,11 @@ function bind() {
   // ---- Abrir / cerrar ventanas ----
   document.addEventListener('click', e => {
     if (e.target.closest('[data-open-fixed]')) { renderFixed(); $('#fixedDialog').showModal(); }
-    else if (e.target.closest('[data-open-goals]')) { renderGoals(); $('#goalsDialog').showModal(); }
+    else if (e.target.closest('[data-open-goals]')) {
+      if ($('#goalsDialog').open) return;
+      svPct = null; glOpen = null; renderGoals(); $('#goalsDialog').showModal();
+    }
+    else if (e.target.closest('[data-open-salary]')) { if ($('#goalsDialog').open) $('#goalsDialog').close(); openSalary(); }
     else if (e.target.closest('[data-open-debts]')) { renderDebts(); $('#debtsDialog').showModal(); }
     const close = e.target.closest('[data-close-dialog]');
     if (close) { close.closest('dialog').close(); render(); }
@@ -2769,26 +3178,62 @@ function bind() {
   // ---- 3) Metas de ahorro ----
   $('#glSave').addEventListener('click', () => {
     const name = $('#glName').value.trim(), target = digits($('#glTarget').value);
-    if (!name || !target) { toast('Escribe el nombre y cuánto quieres juntar'); return; }
+    if (!name) { toast('Escribe el nombre del ahorro'); return; }
     state.goals.push({ id: 'gl_' + uid(), name, emoji: $('#glEmoji').value.trim() || '🎯', target, deadline: $('#glDeadline').value || null, moves: [], created: todayISO() });
     ['#glName', '#glTarget', '#glDeadline'].forEach(id => { $(id).value = ''; }); $('#glEmoji').value = '🎯';
     $('#glAddWrap').open = false;
-    save(); renderGoals(); toast(`🎯 Meta "${name}" creada`);
+    const g = state.goals[state.goals.length - 1];
+    glOpen = target ? g.id : null;   // abre de inmediato las opciones de cuotas
+    save(); renderGoals(); toast(`Ahorro "${name}" creado`);
+  });
+  $('#glPresets').addEventListener('click', e => {
+    const b = e.target.closest('[data-preset]'); if (!b) return;
+    $('#glName').value = b.dataset.preset; $('#glEmoji').value = b.dataset.emoji;
+    $('#glTarget').value = +b.dataset.target ? money(+b.dataset.target) : '';
+    $('#glTarget').focus();
+  });
+  // Plan de ahorro: % del sueldo
+  $('#svPlan').addEventListener('input', e => { if (e.target.id === 'svRange') updateSvSlider(+e.target.value); });
+  $('#svPlan').addEventListener('change', e => {
+    if (e.target.id === 'svGoal' && e.target.value === '__new') { /* se crea "Ahorro general" al ahorrar */ }
+  });
+  $('#svPlan').addEventListener('click', e => {
+    const pb = e.target.closest('[data-sv-pct]');
+    if (pb) { updateSvSlider(+pb.dataset.svPct); $('#svRange').value = pb.dataset.svPct; return; }
+    const plan = savingsPlan(); if (!plan) return;
+    const amount = round1000(plan.inc * svPct / 100);
+    if (e.target.closest('#svSavePlan')) {
+      state.savePlan = { pct: svPct / 100 }; save(); renderGoals(); renderTools();
+      toast(`Tu plan: ahorrar el ${svPct}% (${money(amount)}) cada mes`);
+    } else if (e.target.closest('#svSendNow')) {
+      if (!amount) return;
+      askConfirm({ title: `¿Ahorrar ${money(amount)}?`, text: `Es el ${svPct}% de tu sueldo. Se descuenta de tu disponible de este mes y se suma a tus ahorros.`, ok: 'Sí, ahorrar',
+        onOk: () => {
+          const g = sendToSavings(amount, $('#svGoal').value, `Ahorro ${svPct}% del sueldo`);
+          renderGoals(); render(); toast(`${money(amount)} enviados a ${g.name}`);
+        } });
+    }
   });
   $('#glList').addEventListener('click', e => {
     const item = e.target.closest('[data-goal]'); if (!item) return;
     const g = state.goals.find(x => x.id === item.dataset.goal); if (!g) return;
+    if (e.target.closest('[data-goal-plans]')) { glOpen = glOpen === g.id ? null : g.id; renderGoals(); return; }
+    const pick = e.target.closest('[data-goal-pick]');
+    if (pick) {
+      g.monthly = +pick.dataset.goalPick; save(); glOpen = null; renderGoals(); renderTools();
+      toast(`Plan para ${g.name}: ${money(g.monthly)} al mes`); return;
+    }
     if (e.target.closest('[data-goal-add]') || e.target.closest('[data-goal-sub]')) {
       const add = !!e.target.closest('[data-goal-add]');
-      const v = digits(prompt(add ? `¿Cuánto abonas a "${g.name}"?` : `¿Cuánto sacas de "${g.name}"?`) || '');
+      const v = digits(prompt(add ? `¿Cuánto abonas a "${g.name}"?` : `¿Cuánto sacas de "${g.name}"?`, add && g.monthly ? String(g.monthly) : '') || '');
       if (!v) return;
       const amount = add ? v : -Math.min(v, goalSaved(g));
       g.moves.push({ date: todayISO(), amount });
       save(); renderGoals();
-      if (add && goalSaved(g) >= g.target) toast(`🎉 ¡Lograste tu meta "${g.name}"!`);
-      else toast(add ? `＋${money(v)} a ${g.name}` : `−${money(-amount)} de ${g.name}`);
+      if (add && g.target && goalSaved(g) >= g.target) toast(`¡Lograste tu ahorro "${g.name}"!`);
+      else toast(add ? `+${money(v)} a ${g.name}` : `−${money(-amount)} de ${g.name}`);
     } else if (e.target.closest('[data-goal-del]')) {
-      if (confirm(`¿Eliminar la meta "${g.name}"?${goalTxns(g).length ? ` Sus ${goalTxns(g).length} movimientos de ahorro volverán a contar como gastos.` : ''}`)) {
+      if (confirm(`¿Eliminar el ahorro "${g.name}"?${goalTxns(g).length ? ` Sus ${goalTxns(g).length} movimientos de ahorro volverán a contar como gastos.` : ''}`)) {
         state.txns.forEach(t => { if (t.goalId === g.id) delete t.goalId; });
         state.goals = state.goals.filter(x => x.id !== g.id); save(); renderGoals();
       }
@@ -2906,10 +3351,30 @@ function bind() {
   });
   $('#incomeCard').addEventListener('click', e => {
     if (!e.target.closest('[data-add-income]')) { if ($('#incomeCard').classList.contains('tappable')) openAvailable(); return; }
-    openTxn(null);
-    txnType = 'ingreso';
-    txnCat = catsOf('ingreso').some(c => c.id === 'sueldo') ? 'sueldo' : null;
-    fillCatGrid();
+    openSalary();
+  });
+  // Tocar el monto gastado del mes → Movimientos, solo gastos
+  const goMovs = () => {
+    filterType = 'gasto';
+    $$('#typeChips .chip').forEach(x => x.classList.toggle('active', x.dataset.type === 'gasto'));
+    showView('movs');
+  };
+  $('#hero').addEventListener('click', goMovs);
+  $('#hero').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goMovs(); } });
+  // Sueldo
+  $$('#slHas button').forEach(b => b.addEventListener('click', () => { slHas = b.dataset.has === '1'; updateSalaryForm(); }));
+  $('#slAmount').addEventListener('input', e => { const n = digits(e.target.value); e.target.value = n ? money(n) : ''; });
+  $('#slSave').addEventListener('click', saveSalary);
+  $('#slCancel').addEventListener('click', () => $('#salaryDialog').close());
+  // Tutorial
+  $('#tourNext').addEventListener('click', () => {
+    if (tourIdx === TOUR.length - 1) { closeTour(); return; }
+    tourCollect(); tourIdx++; renderTour();
+  });
+  $('#tourSkip').addEventListener('click', closeTour);
+  $('#replayTour').addEventListener('click', () => {
+    try { localStorage.removeItem(COACH_KEY); } catch {}
+    showView('inicio'); openTour();
   });
   const pickerStep = n => {
     if (pickerMode === 'months') pickerYear += n;
@@ -3095,8 +3560,9 @@ function bind() {
     if (['fixedDialog', 'goalsDialog', 'debtsDialog', 'organizeDialog'].includes(d.id)) render();   // refresca los resúmenes de Inicio
   }));
   // Bloquear el desplazamiento de la página de atrás mientras hay una ventana abierta
-  const syncModal = () => document.documentElement.classList.toggle('modal-open', $$('dialog').some(d => d.open));
-  const mo = new MutationObserver(syncModal);
+  const syncModal = () => document.documentElement.classList.toggle('modal-open', $$('dialog').some(d => d.open) || !$('#tour').hidden);
+  // Al abrir una ventana por primera vez aparece su mini tutorial
+  const mo = new MutationObserver(recs => { syncModal(); recs.forEach(r => { if (r.target.open) coach(r.target.id); }); });
   $$('dialog').forEach(d => {
     mo.observe(d, { attributes: true, attributeFilter: ['open'] });
     d.addEventListener('close', () => { syncModal(); d.scrollTop = 0; });
@@ -3107,6 +3573,7 @@ function bind() {
 state = load();
 bind();
 autoAddFixed();   // gastos fijos marcados "anotar solo" cuyo día ya llegó
+reconcileSalary(); autoAddSalary();   // sueldo del mes, sin duplicar el importado
 applyTheme(getTheme());
 updateInstallUI();
 // Con las actualizaciones automáticas apagadas no se busca ni se avisa sola: solo con "Buscar actualizaciones"
@@ -3122,7 +3589,9 @@ const SPLASH_MIN_MS = 900;
 function hideSplash() {
   const s = document.getElementById('splash');
   const after = () => {
-    showNewsIfUpdated();
+    // Primera vez: tutorial de bienvenida (las novedades se marcan como vistas)
+    if (!tourDone()) { try { localStorage.setItem(SEEN_KEY, APP_VERSION); } catch {} openTour(); }
+    else { showNewsIfUpdated(); coach('view-' + currentView); }
     if (!storageOk) toast('⚠️ El almacenamiento no está disponible; los datos no se guardarán');
   };
   if (!s || s.classList.contains('hide')) { after(); return; }

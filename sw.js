@@ -1,7 +1,7 @@
 ﻿// Lukas — Copyright (c) 2026 Izzy. Todos los derechos reservados. Ver LICENSE.
 // Service worker: permite usar la app sin conexión.
 // Al cambiar archivos de la app, sube el número de versión.
-const CACHE = 'lukas-1.23.0';
+const CACHE = 'lukas-1.24.0';
 const CONFIG = 'lukasconfig';   // opciones que guarda la app (no empieza con "lukas-" para no borrarse)
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
